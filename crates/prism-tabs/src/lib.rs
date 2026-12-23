@@ -108,9 +108,18 @@ impl TabModel {
         self.tabs = pinned.into_iter().chain(rest).collect();
     }
 
+    /// Pins or unpins a tab. Pinning moves it to the front of the strip —
+    /// the newest pin leads the pinned section (Chrome-like) — then a
+    /// stable pass keeps every pinned tab before unpinned ones.
     pub fn set_pinned(&mut self, id: u64, pinned: bool) {
         if let Some(tab) = self.tab_mut(id) {
             tab.pinned = pinned;
+        }
+        if pinned {
+            if let Some(position) = self.tabs.iter().position(|t| t.id == id) {
+                let tab = self.tabs.remove(position);
+                self.tabs.insert(0, tab);
+            }
         }
         self.reorder();
     }
