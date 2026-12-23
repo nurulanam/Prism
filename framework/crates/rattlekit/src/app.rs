@@ -419,6 +419,17 @@ impl App {
                     custom_protocols: vec![protocol.clone()],
                     allowed_origins: allowed_origins.clone(),
                     external_origins: external_origins.clone(),
+                    // Prism 0003: an app-shell webview IS the window's whole
+                    // UI. The patch-0001 attribute defaults (hidden, packed
+                    // small) exist for content webviews a browser creates and
+                    // shows itself; the config window's webview must render
+                    // immediately — upstream wry packs every webview
+                    // expand+fill and shows it. A shell built with the
+                    // defaults never calls browser.init (its page cannot be
+                    // seen to do it), leaving a blank window.
+                    expand: true,
+                    height_request: None,
+                    visible: true,
                     ..Default::default()
                 }
             });

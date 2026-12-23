@@ -78,7 +78,7 @@ sudo apt install ./prism-browser_0.1.0_amd64.deb
 
 ## Troubleshooting
 
-**Blank window?** Prism 0.1.1 already ships WebKitGTK's rendering workarounds
+**Blank window?** 0.1.2 fixed the root cause (the app-shell webview was created hidden, so nothing ever rendered — see `docs/DECISIONS.md` D-007). 0.1.1+ also ships WebKitGTK's rendering workarounds
 (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`
 unless you set them yourself; `WEBKIT_DISABLE_COMPOSITING_MODE=0` opts back
 into GPU rendering). If 0.1.0 stays blank after upgrading, also unload the
@@ -92,6 +92,34 @@ sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || t
 **Diagnostics:** run `prism` from a terminal — startup and page-load lines are
 printed with a `[prism]` prefix; `prism --version` prints the version. Include
 that output in a bug report.
+
+## Uninstall
+
+```bash
+sudo apt purge -y prism-host     # 0.1.0's package name (0.1.1+ ships as `prism-browser`)
+```
+
+0.1.0 also shipped an AppArmor profile; make sure it is unloaded and gone
+(0.1.1+ ships no profile at all):
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || true
+```
+
+Optional — remove profile data and cache (the purge above already removes
+the binary, launcher and desktop file):
+
+```bash
+rm -rf ~/.local/share/com.prism.Browser ~/.cache/com.prism.Browser
+```
+
+The Browser Lock PIN hash lives in your system keyring (Secret Service). To
+remove it too, open "Passwords and Keys" (seahorse), search for
+`com.prism.Browser` and delete the entry.
+
+**Upgrading from 0.1.0:** purge it first (`sudo apt purge -y prism-host`) —
+0.1.1 owns the same paths (`/opt/prism-browser/prism`, the desktop file), so
+installing over 0.1.0 fails with a dpkg file conflict.
 
 ## Build & run (a Linux desktop with WebKitGTK)
 

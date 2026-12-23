@@ -1,0 +1,31 @@
+Prism patch 0003: the app-shell webview renders immediately.
+
+Patch 0001 gave WebviewAttributes per-webview packing/visibility with
+derive(Default) (expand: false, visible: false) — right for content
+webviews a browser creates hidden and shows itself. The config window's
+own webview was built with ..Default::default(), so the app shell started
+invisible and zero-height, and since its page is what calls into the app
+(browser.init), nothing ever showed it: a blank window on every desktop.
+Build config-window webviews visible and expanding, matching upstream
+wry, which packs every webview expand+fill and shows it.
+
+--- a/crates/rattlekit/src/app.rs
++++ b/crates/rattlekit/src/app.rs
+@@ -419,6 +419,17 @@
+                     custom_protocols: vec![protocol.clone()],
+                     allowed_origins: allowed_origins.clone(),
+                     external_origins: external_origins.clone(),
++                    // Prism 0003: an app-shell webview IS the window's whole
++                    // UI. The patch-0001 attribute defaults (hidden, packed
++                    // small) exist for content webviews a browser creates and
++                    // shows itself; the config window's webview must render
++                    // immediately — upstream wry packs every webview
++                    // expand+fill and shows it. A shell built with the
++                    // defaults never calls browser.init (its page cannot be
++                    // seen to do it), leaving a blank window.
++                    expand: true,
++                    height_request: None,
++                    visible: true,
+                     ..Default::default()
+                 }
+             });

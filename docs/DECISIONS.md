@@ -87,3 +87,26 @@ host sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` and
 `WEBKIT_DISABLE_COMPOSITING_MODE=1` before GTK init unless the user already
 set them (`=0` opts back into GPU rendering). Correctness beats compositing
 performance for 0.1.x; the escape hatch keeps it user-controllable.
+
+## D-007 — the app-shell webview must render immediately; no inline boot scripts
+
+**Date:** 2026-12-23 · **Status:** accepted (fixes the blank window of 0.1.0/0.1.1)
+Two defects produced a fully blank window on real desktops while every
+static preview and unit test passed:
+
+1. Patch 0001 added `expand`/`visible` to `WebviewAttributes` with
+   `derive(Default)` (`false`/`false`) — correct for content webviews the
+   browser creates hidden and shows itself, fatal for the config window's
+   webview, which app.rs built with `..Default::default()`. The shell was
+   invisible and zero-height, and the only code that could show it
+   (`browser.init`) lived *in* it. Patch 0003 builds config-window webviews
+   `expand: true, visible: true` (upstream wry parity: every webview it
+   builds is shown and packed expand+fill). Rule: an attribute default for
+   hidden webviews must never leak to the app shell.
+2. The chrome's 257-line boot script was an inline `<script>`. The runtime
+   serves HTML with the builtin strict CSP (`script-src 'self'`), so the
+   script never executed in the packaged app — the static preview (no CSP)
+   hid this. The boot script now ships as `ui/prism-chrome.js`. Rule: the
+   chrome page carries no inline scripts; prism:// pages are served by
+   pages.rs without a CSP header today, so their inline scripts run, but
+   new chrome-surface code goes through external files.
