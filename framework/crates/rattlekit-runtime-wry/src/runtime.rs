@@ -15,9 +15,9 @@ use std::thread::ThreadId;
 use std::time::Duration;
 
 use rattlekit_runtime::{
-    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage, Runtime,
-    RuntimeBackend, RuntimeError, RuntimeHandle, WebviewAttributes, WebviewId, WindowAction,
-    WindowAttributes, WindowId,
+    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage,
+    NavigationHandler, NewWindowHandler, PageLoadHandler, Runtime, RuntimeBackend, RuntimeError,
+    RuntimeHandle, WebviewAttributes, WebviewId, WindowAction, WindowAttributes, WindowId,
 };
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
@@ -103,7 +103,6 @@ pub enum RuntimeCommand {
         /// Result channel back to the caller.
         reply: mpsc::Sender<Result<(), RuntimeError>>,
     },
-    /// Run a boxed closure on the main thread.
     /// Prism 0001: show or hide a webview without closing it (its session,
     /// history and scroll position survive). Tab switching, lock screens.
     SetWebviewVisible {
@@ -150,17 +149,7 @@ pub enum RuntimeCommand {
         height_request: Option<i32>,
         reply: mpsc::Sender<Result<(), RuntimeError>>,
     },
-    SetWebviewVisible { webview: u32, visible: bool },
-    NavigateWebview { webview: u32, url: String },
-    CloseWebview { webview: u32 },
-    WebviewBack { webview: u32 },
-    WebviewForward { webview: u32 },
-    SetWebviewZoom { webview: u32, zoom: f64 },
-    SetWebviewPacking {
-        webview: u32,
-        expand: bool,
-        height_request: Option<i32>,
-    },
+    /// Run a boxed closure on the main thread.
     Task(Box<dyn FnOnce() + Send>),
 }
 
@@ -211,6 +200,18 @@ enum Pending {
     },
     CloseWindow {
         window: u32,
+    },
+    // Prism 0001: queued webview operations (applied on the loop thread).
+    SetWebviewVisible { webview: u32, visible: bool },
+    NavigateWebview { webview: u32, url: String },
+    CloseWebview { webview: u32 },
+    WebviewBack { webview: u32 },
+    WebviewForward { webview: u32 },
+    SetWebviewZoom { webview: u32, zoom: f64 },
+    SetWebviewPacking {
+        webview: u32,
+        expand: bool,
+        height_request: Option<i32>,
     },
     Task(Box<dyn FnOnce() + Send>),
 }

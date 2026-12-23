@@ -226,10 +226,23 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
          self.backend.event_proxy()
 --- a/crates/rattlekit-runtime-wry/src/runtime.rs
 +++ b/crates/rattlekit-runtime-wry/src/runtime.rs
-@@ -104,6 +104,63 @@
+@@ -15,9 +15,9 @@
+ use std::time::Duration;
+ 
+ use rattlekit_runtime::{
+-    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage, Runtime,
+-    RuntimeBackend, RuntimeError, RuntimeHandle, WebviewAttributes, WebviewId, WindowAction,
+-    WindowAttributes, WindowId,
++    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage,
++    NavigationHandler, NewWindowHandler, PageLoadHandler, Runtime, RuntimeBackend, RuntimeError,
++    RuntimeHandle, WebviewAttributes, WebviewId, WindowAction, WindowAttributes, WindowId,
+ };
+ use tao::dpi::LogicalSize;
+ use tao::event::{Event, WindowEvent};
+@@ -103,6 +103,52 @@
+         /// Result channel back to the caller.
          reply: mpsc::Sender<Result<(), RuntimeError>>,
      },
-     /// Run a boxed closure on the main thread.
 +    /// Prism 0001: show or hide a webview without closing it (its session,
 +    /// history and scroll position survive). Tab switching, lock screens.
 +    SetWebviewVisible {
@@ -276,6 +289,14 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
 +        height_request: Option<i32>,
 +        reply: mpsc::Sender<Result<(), RuntimeError>>,
 +    },
+     /// Run a boxed closure on the main thread.
+     Task(Box<dyn FnOnce() + Send>),
+ }
+@@ -155,6 +201,18 @@
+     CloseWindow {
+         window: u32,
+     },
++    // Prism 0001: queued webview operations (applied on the loop thread).
 +    SetWebviewVisible { webview: u32, visible: bool },
 +    NavigateWebview { webview: u32, url: String },
 +    CloseWebview { webview: u32 },
@@ -290,7 +311,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      Task(Box<dyn FnOnce() + Send>),
  }
  
-@@ -457,6 +514,134 @@
+@@ -457,6 +515,134 @@
          self.wait(answer)?
      }
  
@@ -425,7 +446,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      fn event_proxy(&self) -> EventProxy {
          let proxy = self.shared.proxy.clone();
          EventProxy::new(move |event: rattlekit_runtime::RuntimeEvent| {
-@@ -957,6 +1142,23 @@
+@@ -957,6 +1143,23 @@
          Pending::FocusWindow { window } => focus_window(window, state).map(|_| false),
          // Closing the last window must end the loop, not just remove it.
          Pending::CloseWindow { window } => close_window(window, state),
@@ -449,7 +470,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
          Pending::Task(task) => {
              task();
              Ok(false)
-@@ -1036,6 +1238,49 @@
+@@ -1036,6 +1239,49 @@
                  }
              }
          }
@@ -499,7 +520,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
          RuntimeCommand::Task(task) => task(),
      }
      false
-@@ -1068,6 +1313,206 @@
+@@ -1068,6 +1314,206 @@
      Ok(())
  }
  
@@ -706,7 +727,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
  fn create_webview(
      id: u32,
      window: u32,
-@@ -1090,6 +1535,12 @@
+@@ -1090,6 +1536,12 @@
          custom_protocols,
          allowed_origins,
          external_origins,
@@ -719,7 +740,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      } = attrs;
      let mut builder = WebViewBuilder::new().with_url(url);
      for script in initialization_script {
-@@ -1128,7 +1579,17 @@
+@@ -1128,7 +1580,17 @@
          allowed_origins,
          external_origins,
      };
@@ -738,7 +759,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      webviews.push((id, webview));
      Ok(())
  }
-@@ -1276,22 +1737,53 @@
+@@ -1276,22 +1738,53 @@
      builder: WebViewBuilder<'a>,
      window: &'a Window,
      policy: NavPolicy,
@@ -807,7 +828,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      #[cfg(target_os = "linux")]
      {
          use tao::platform::unix::WindowExtUnix;
-@@ -1299,12 +1791,29 @@
+@@ -1299,12 +1792,29 @@
          let vbox = window
              .default_vbox()
              .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
