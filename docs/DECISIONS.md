@@ -127,3 +127,17 @@ the token-gated page-bridge envelope straight to their IPC handler, not
 the command registry. Rule: host failures log on stderr
 (`[prism] command ... failed`), page failures log on the console — never a
 silent catch.
+
+## D-009 — ACL permissions are `allow-` + the command name verbatim
+
+**Date:** 2026-12-23 · **Status:** accepted (fixes "command not found" on every chrome command)
+`Acl::resolve` compares the envelope's command string verbatim against the
+capability's permission set, and `Permission` parsing keeps the text after
+`allow-` verbatim too (`allow-prism-invoke` ≠ command `prism_invoke`).
+0.1.0 shipped the hyphenated form, so every chrome invoke was ACL-denied
+with `InvokeError::CommandNotFound` — deliberately indistinguishable from
+an unknown command, and therefore invisible until 0.1.4's on-screen toasts
+made the error string visible in the field. The capability now grants
+`allow-prism_invoke`. Rule: capability permissions mirror the Rust command
+identifier exactly (underscores included); when adding a command, grep
+`capabilities/` for its literal name.

@@ -50,7 +50,7 @@ compositing tricks, no CEF.
 
 | Surface | Transport | Auth |
 |---|---|---|
-| Chrome (`ui/index.html`) | RattleKit bridge (`window.rattlekit.invoke`) | capability file (`allow-prism-invoke`) + page token, dev-origin strictness |
+| Chrome (`ui/index.html`) | RattleKit bridge (`window.rattlekit.invoke`) | capability file (`allow-prism_invoke` — `allow-` + the command name verbatim, underscores included) + page token, dev-origin strictness |
 | prism:// pages (newtab, shield, settings, lock) | Prism's own mini-bridge (`window.__PRISM__.invoke`) | per-webview token injected **only** into pages the `prism://` protocol serves; fetched pages never hold it |
 
 Both call the same `commands::dispatch` — one audit point. The page bridge

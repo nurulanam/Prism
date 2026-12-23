@@ -1,3 +1,17 @@
+prism-browser (0.1.5) unstable; urgency=high
+
+  * Fix "command not found" for every chrome command: the capability file
+    granted "allow-prism-invoke" (hyphen) but the ACL compares permission
+    names verbatim against the command name — prism_invoke (underscore).
+    Every chrome invoke has been denied since 0.1.0; the denial answers
+    "command not found" on purpose, which masked it behind the earlier
+    invisible-shell and envelope bugs until 0.1.4's on-screen toasts
+    exposed it. Grammar is allow-<command> with <command> verbatim
+    (rattlekit-config capability.rs); prism:// pages are unaffected (their
+    token-gated bridge bypasses the command ACL by design).
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.4) unstable; urgency=medium
 
   * Visible diagnostics: every failed command now shows an in-window toast
