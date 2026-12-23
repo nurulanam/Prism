@@ -264,7 +264,7 @@ pub fn create_tab_webview(
 /// Creates (once) and returns the lock overlay webview: full-window, its
 /// own prism://lock page and token bridge. Created hidden.
 pub fn ensure_lock_webview(state: &PrismState, handle: &AppHandle) -> Result<WebviewId, String> {
-    if let Some(existing) = state.views.lock().lock.clone() {
+    if let Some(existing) = state.views.lock().unwrap().lock.clone() {
         return Ok(existing);
     }
     let token = pages::new_token();

@@ -50,8 +50,8 @@ jobs:
         run: |
           for f in /tmp/test.log /tmp/build.log; do
             [ -f "$f" ] || continue
-            sed 's/\x1b\[[0-9;]*m//g' "$f" | awk '/^error/{err=$0; if ((getline loc) > 0 && loc ~ /-->/) print err " @ " loc; else { print err; if (loc != "") print loc } }' | sort -u | head -12 | while IFS= read -r line; do
-              echo "::error::${line:0:450}"
+            sed 's/\x1b\[[0-9;]*m//g' "$f" | awk '/^error/{err=$0; getline l1; getline l2; getline l3; print err " | " l1 " | " l2 " | " l3}' | sort -u | head -10 | while IFS= read -r line; do
+              echo "::error::${line:0:1000}"
             done
             grep -E "panicked at|test result: FAILED" "$f" | sed 's/\x1b\[[0-9;]*m//g' | head -8 | while IFS= read -r line; do
               echo "::error::${line:0:450}"
