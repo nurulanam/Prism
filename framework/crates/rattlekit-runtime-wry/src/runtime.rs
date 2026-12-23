@@ -1363,7 +1363,7 @@ fn webview_widget(
         .default_vbox()
         .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
     let mut children: Vec<gtk::Widget> = Vec::new();
-    vbox.for_each_child(|child| children.push(child.clone()));
+    vbox.foreach(|child| children.push(child.clone()));
     let widget = children
         .get(index)
         .cloned()
@@ -1758,9 +1758,10 @@ fn build_webview<'a>(
             match new_window_handler {
                 Some(handler) => builder.with_new_window_req_handler(move |url, _features| {
                     handler(&url);
-                    true
+                    wry::NewWindowResponse::Deny
                 }),
-                None => builder.with_new_window_req_handler(|_url, _features| true),
+                None => builder
+                    .with_new_window_req_handler(|_url, _features| wry::NewWindowResponse::Deny),
             }
         }
         None => {
@@ -1802,7 +1803,7 @@ fn build_webview<'a>(
         {
             use gtk::prelude::{BoxExt, WidgetExt};
             let mut children: Vec<gtk::Widget> = Vec::new();
-            vbox.for_each_child(|child| children.push(child.clone()));
+            vbox.foreach(|child| children.push(child.clone()));
             if let Some(widget) = children.last() {
                 if let Some(height) = height_request {
                     widget.set_height_request(height);

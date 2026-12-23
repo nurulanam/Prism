@@ -573,7 +573,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
 +        .default_vbox()
 +        .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
 +    let mut children: Vec<gtk::Widget> = Vec::new();
-+    vbox.for_each_child(|child| children.push(child.clone()));
++    vbox.foreach(|child| children.push(child.clone()));
 +    let widget = children
 +        .get(index)
 +        .cloned()
@@ -760,7 +760,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      webviews.push((id, webview));
      Ok(())
  }
-@@ -1276,22 +1739,53 @@
+@@ -1276,22 +1739,54 @@
      builder: WebViewBuilder<'a>,
      window: &'a Window,
      policy: NavPolicy,
@@ -798,9 +798,10 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
 +            match new_window_handler {
 +                Some(handler) => builder.with_new_window_req_handler(move |url, _features| {
 +                    handler(&url);
-+                    true
++                    wry::NewWindowResponse::Deny
 +                }),
-+                None => builder.with_new_window_req_handler(|_url, _features| true),
++                None => builder
++                    .with_new_window_req_handler(|_url, _features| wry::NewWindowResponse::Deny),
 +            }
 +        }
 +        None => {
@@ -829,7 +830,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
      #[cfg(target_os = "linux")]
      {
          use tao::platform::unix::WindowExtUnix;
-@@ -1299,12 +1793,29 @@
+@@ -1299,12 +1794,29 @@
          let vbox = window
              .default_vbox()
              .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
@@ -844,7 +845,7 @@ navigation policy and page-load events. Vendored from RONNCC/rattler
 +        {
 +            use gtk::prelude::{BoxExt, WidgetExt};
 +            let mut children: Vec<gtk::Widget> = Vec::new();
-+            vbox.for_each_child(|child| children.push(child.clone()));
++            vbox.foreach(|child| children.push(child.clone()));
 +            if let Some(widget) = children.last() {
 +                if let Some(height) = height_request {
 +                    widget.set_height_request(height);
