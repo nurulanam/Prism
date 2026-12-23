@@ -36,7 +36,7 @@ plumbing: the app owns authentication for its own prism:// pages.
 +        let window_id = *lock_or_recover(&self.windows)
 +            .get(window_label)
 +            .ok_or_else(|| Error::Runtime(format!("unknown window {window_label:?}")))?;
-+        self.handle.create_webview(window_id, attrs)
++        Ok(self.handle.create_webview(window_id, attrs)?)
 +    }
 +
 +    /// Prism patch 0002: the webview created for the window `label` (the
