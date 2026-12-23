@@ -1,0 +1,17 @@
+[package]
+name = "{{name}}-host"
+version = "0.0.1"
+edition = "2021"
+
+# Its own workspace root, so `rattlekit init` inside another Cargo
+# workspace still builds.
+[workspace]
+
+[dependencies]
+# The generated app lives outside the RattleKit repo, so the host pulls the
+# framework from git. Working inside the repo? Swap these for path deps:
+# rattlekit = { path = "../../../../crates/rattlekit" }
+rattlekit = { git = "https://github.com/RONNCC/rattlekit", {{pin}} }
+
+[build-dependencies]
+rattlekit-build = { git = "https://github.com/RONNCC/rattlekit", {{pin}} }

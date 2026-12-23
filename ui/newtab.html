@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!-- Prism new tab: speed dial, live Shield note, search. Clean by default
+     — no widgets the user did not ask for (spec §7.4). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New tab</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+  body { display: flex; align-items: center; justify-content: center; }
+  .wrap { width: min(560px, 92vw); }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .brand h1 { margin: 0; font-size: 20px; }
+  .brand .tag { color: var(--text-muted); font-size: 12.5px; }
+  #search {
+    width: 100%;
+    height: 46px;
+    border-radius: 999px;
+    padding: 0 20px;
+    font-size: 14.5px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  #search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .dial { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 26px; }
+  .dial button {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 16px 8px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+  }
+  .dial button:hover { border-color: var(--border-strong); background: var(--bg-raised); }
+  .dial .glyph {
+    width: 34px; height: 34px; border-radius: 10px; display: flex;
+    align-items: center; justify-content: center; font-weight: 700; font-size: 15px;
+    color: #fff; background: var(--accent);
+  }
+  .dial .name { font-size: 12px; color: var(--text-muted); }
+  #shield-note { margin-top: 24px; text-align: center; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <svg class="prism-mark" width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="sp" x1="4" y1="30" x2="30" y2="6" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#7c5cff"/><stop offset="0.5" stop-color="#33d6e8"/><stop offset="1" stop-color="#ffb347"/>
+        </linearGradient>
+      </defs>
+      <path d="M17 3L31 28H3L17 3Z" stroke="url(#sp)" stroke-width="2.4" fill="none" stroke-linejoin="round"/>
+      <path d="M17 3V28" stroke="url(#sp)" stroke-width="1.4" opacity="0.55"/>
+    </svg>
+    <div>
+      <h1><span class="spectrum-text">Prism</span></h1>
+      <div class="tag">One browser. Infinite shapes. Maximum security.</div>
+    </div>
+  </div>
+  <input id="search" type="text" placeholder="Search with DuckDuckGo or type a URL" aria-label="Search or type a URL">
+  <div class="dial" id="dial"></div>
+  <div id="shield-note" class="muted">Shield is blocking trackers before they load.</div>
+</div>
+<script src="prism-bridge.js"></script>
+<script>
+(function () {
+  var SITES = [
+    { name: "DuckDuckGo", url: "https://duckduckgo.com", glyph: "D", color: "#de5833" },
+    { name: "Wikipedia", url: "https://wikipedia.org", glyph: "W", color: "#54595d" },
+    { name: "GitHub", url: "https://github.com", glyph: "G", color: "#24292f" },
+    { name: "Startpage", url: "https://startpage.com", glyph: "S", color: "#6272e2" },
+    { name: "Brave Search", url: "https://search.brave.com", glyph: "B", color: "#fb542b" },
+  ];
+  var dial = document.getElementById("dial");
+  SITES.forEach(function (site) {
+    var button = document.createElement("button");
+    button.innerHTML = '<span class="glyph" style="background:' + site.color + '">' +
+      site.glyph + "</span><span class="name">" + site.name + "</span>";
+    button.title = site.url;
+    button.addEventListener("click", function () {
+      window.__PRISM__.invoke("nav.url", { url: site.url });
+    });
+    dial.appendChild(button);
+  });
+  document.getElementById("search").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && this.value.trim()) {
+      window.__PRISM__.invoke("nav.url", { url: this.value.trim() });
+    }
+  });
+  // Live shield note — real counts in the app, sample text in the preview.
+  window.__PRISM__.invoke("state.sync", {}).then(function (snapshot) {
+    if (!snapshot || !snapshot.shield) return;
+    var n = snapshot.shield.stats && snapshot.shield.stats.total_blocked;
+    var note = document.getElementById("shield-note");
+    if (snapshot.shield.enabled === false) {
+      note.textContent = "Prism Shield is off — trackers are loading. Turn it on in Shield.";
+      note.className = "warn";
+      return;
+    }
+    note.textContent = n > 0
+      ? "Shield has blocked " + n + " trackers so far — before they ever loaded."
+      : "Shield is blocking trackers before they load.";
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

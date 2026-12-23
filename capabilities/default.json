@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The Prism chrome window: the full command surface it renders. Content webviews (web pages) have no bridge and no capabilities; prism:// pages answer only through the token-gated page bridge.",
+  "windows": ["main"],
+  "permissions": ["allow-prism-invoke"]
+}

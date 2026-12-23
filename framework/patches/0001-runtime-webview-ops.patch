@@ -1,0 +1,877 @@
+Prism patch 0001: browser webview operations in the RattleKit runtime.
+
+A browser needs per-webview ops RattleKit 0.0.1 does not expose: packing
+(chrome strip vs filling content), visibility (tab switch, lock screen),
+navigation, close, session history, zoom, current URL, per-webview
+navigation policy and page-load events. Vendored from RONNCC/rattler
+@ 8445ec0a0080503f7c87be750d6b0635c45a603f (Apache-2.0).
+
+--- a/crates/rattlekit-runtime/src/lib.rs
++++ b/crates/rattlekit-runtime/src/lib.rs
+@@ -210,6 +210,29 @@
+     pub body: String,
+ }
+ 
++/// Decides whether a URL may load in the webview: `true` allows it. Set with
++/// [`WebviewAttributes::with_navigation_handler`]; it replaces the default
++/// app-shell navigation policy for that webview, so a browser app can load
++/// `http(s)` pages in its content webviews.
++pub type NavigationHandler = Box<dyn Fn(&str) -> bool + Send + Sync>;
++
++/// Reports that a page load started or finished in a webview.
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub struct PageLoadEvent {
++    /// `true` when the load started, `false` when it finished.
++    pub started: bool,
++    /// URL being (or just finished) loading.
++    pub url: String,
++}
++
++/// Receives [`PageLoadEvent`]s for a webview.
++pub type PageLoadHandler = Box<dyn Fn(PageLoadEvent) + Send + Sync>;
++
++/// Receives the URL of a new-window request (`target="_blank"`,
++/// `window.open`). When set, the runtime treats the request as handled: the
++/// app decides what to do (a browser opens a tab), the webview opens nothing.
++pub type NewWindowHandler = Box<dyn Fn(&str) + Send + Sync>;
++
+ /// Attributes used to create a webview.
+ #[derive(Default)]
+ pub struct WebviewAttributes {
+@@ -230,6 +253,19 @@
+     /// allowed to hand to the OS browser, or `*` for any. External
+     /// navigation is blocked when it is empty.
+     pub external_origins: Vec<String>,
++    /// Overrides the default navigation policy for this webview.
++    pub navigation_handler: Option<NavigationHandler>,
++    /// Reports page-load progress for this webview.
++    pub page_load_handler: Option<PageLoadHandler>,
++    /// Receives new-window request URLs for this webview.
++    pub new_window_handler: Option<NewWindowHandler>,
++    /// GtkBox packing: whether the webview expands to fill leftover space.
++    /// A fixed-height chrome strip uses `false` with `height_request`.
++    pub expand: bool,
++    /// Fixed height request in pixels (GTK); `None` leaves it unset.
++    pub height_request: Option<i32>,
++    /// Whether the webview is visible after creation.
++    pub visible: bool,
+ }
+ 
+ impl WebviewAttributes {
+@@ -238,6 +274,52 @@
+         self.allowed_origins = origins;
+         self
+     }
++
++    /// Overrides the default navigation policy for this webview.
++    pub fn with_navigation_handler<F>(mut self, handler: F) -> Self
++    where
++        F: Fn(&str) -> bool + Send + Sync + 'static,
++    {
++        self.navigation_handler = Some(Box::new(handler));
++        self
++    }
++
++    /// Reports page-load progress for this webview.
++    pub fn with_page_load_handler<F>(mut self, handler: F) -> Self
++    where
++        F: Fn(PageLoadEvent) + Send + Sync + 'static,
++    {
++        self.page_load_handler = Some(Box::new(handler));
++        self
++    }
++
++    /// Receives new-window request URLs for this webview.
++    pub fn with_new_window_handler<F>(mut self, handler: F) -> Self
++    where
++        F: Fn(&str) + Send + Sync + 'static,
++    {
++        self.new_window_handler = Some(Box::new(handler));
++        self
++    }
++
++    /// Sets GtkBox packing: whether the webview expands to fill leftover
++    /// space (default `true`).
++    pub fn with_expand(mut self, expand: bool) -> Self {
++        self.expand = expand;
++        self
++    }
++
++    /// Sets a fixed height request in pixels (GTK), for a chrome strip.
++    pub fn with_height_request(mut self, request: Option<i32>) -> Self {
++        self.height_request = request;
++        self
++    }
++
++    /// Sets whether the webview is visible after creation (default `true`).
++    pub fn with_visible(mut self, visible: bool) -> Self {
++        self.visible = visible;
++        self
++    }
+ }
+ 
+ impl fmt::Debug for WebviewAttributes {
+@@ -252,6 +334,21 @@
+             .field("custom_protocols", &self.custom_protocols)
+             .field("allowed_origins", &self.allowed_origins)
+             .field("external_origins", &self.external_origins)
++            .field(
++                "navigation_handler",
++                &self.navigation_handler.as_ref().map(|_| "<handler>"),
++            )
++            .field(
++                "page_load_handler",
++                &self.page_load_handler.as_ref().map(|_| "<handler>"),
++            )
++            .field(
++                "new_window_handler",
++                &self.new_window_handler.as_ref().map(|_| "<handler>"),
++            )
++            .field("expand", &self.expand)
++            .field("height_request", &self.height_request)
++            .field("visible", &self.visible)
+             .finish()
+     }
+ }
+@@ -338,6 +435,33 @@
+     fn run_on_main_thread(&self, f: Box<dyn FnOnce() + Send>) -> Result<(), RuntimeError>;
+     /// Evaluates `js` in the webview on the runtime's main thread.
+     fn evaluate_script(&self, webview: WebviewId, js: &str) -> Result<(), RuntimeError>;
++    /// Shows or hides `webview` without closing it: a hidden webview keeps
++    /// its session, history and scroll position. This is how a browser
++    /// switches tabs and how a lock screen hides page content.
++    fn set_webview_visible(&self, webview: WebviewId, visible: bool) -> Result<(), RuntimeError>;
++    /// Loads `url` in `webview`, keeping its history.
++    fn navigate_webview(&self, webview: WebviewId, url: &str) -> Result<(), RuntimeError>;
++    /// Closes `webview` and drops its session. The webview is removed from
++    /// its window; closing an unknown id reports
++    /// [`RuntimeError::UnknownWebview`].
++    fn close_webview(&self, webview: WebviewId) -> Result<(), RuntimeError>;
++    /// Goes back one entry in `webview`'s session history (Linux only).
++    fn webview_back(&self, webview: WebviewId) -> Result<(), RuntimeError>;
++    /// Goes forward one entry in `webview`'s session history (Linux only).
++    fn webview_forward(&self, webview: WebviewId) -> Result<(), RuntimeError>;
++    /// Sets `webview`'s zoom level (`1.0` = default, Linux only).
++    fn set_webview_zoom(&self, webview: WebviewId, zoom: f64) -> Result<(), RuntimeError>;
++    /// Returns the URL `webview` currently shows.
++    fn webview_url(&self, webview: WebviewId) -> Result<String, RuntimeError>;
++    /// Repacks `webview` inside its GtkBox: `expand` fills leftover space,
++    /// `height_request` pins a fixed height. This is how the chrome strip
++    /// stays on top while content webviews fill the rest.
++    fn set_webview_packing(
++        &self,
++        webview: WebviewId,
++        expand: bool,
++        height_request: Option<i32>,
++    ) -> Result<(), RuntimeError>;
+     /// Returns a proxy for sending events to the runtime.
+     fn event_proxy(&self) -> EventProxy;
+ }
+@@ -423,6 +547,56 @@
+         self.backend.evaluate_script(webview, js)
+     }
+ 
++    /// Shows or hides `webview` without closing it, from any thread.
++    pub fn set_webview_visible(
++        &self,
++        webview: WebviewId,
++        visible: bool,
++    ) -> Result<(), RuntimeError> {
++        self.backend.set_webview_visible(webview, visible)
++    }
++
++    /// Loads `url` in `webview`, from any thread.
++    pub fn navigate_webview(&self, webview: WebviewId, url: &str) -> Result<(), RuntimeError> {
++        self.backend.navigate_webview(webview, url)
++    }
++
++    /// Closes `webview`, from any thread.
++    pub fn close_webview(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        self.backend.close_webview(webview)
++    }
++
++    /// Goes back one entry in `webview`'s session history, from any thread.
++    pub fn webview_back(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        self.backend.webview_back(webview)
++    }
++
++    /// Goes forward one entry in `webview`'s session history, from any thread.
++    pub fn webview_forward(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        self.backend.webview_forward(webview)
++    }
++
++    /// Sets `webview`'s zoom level, from any thread.
++    pub fn set_webview_zoom(&self, webview: WebviewId, zoom: f64) -> Result<(), RuntimeError> {
++        self.backend.set_webview_zoom(webview, zoom)
++    }
++
++    /// Returns the URL `webview` currently shows.
++    pub fn webview_url(&self, webview: WebviewId) -> Result<String, RuntimeError> {
++        self.backend.webview_url(webview)
++    }
++
++    /// Repacks `webview` inside its GtkBox, from any thread.
++    pub fn set_webview_packing(
++        &self,
++        webview: WebviewId,
++        expand: bool,
++        height_request: Option<i32>,
++    ) -> Result<(), RuntimeError> {
++        self.backend
++            .set_webview_packing(webview, expand, height_request)
++    }
++
+     /// Returns a proxy for sending events to the runtime.
+     pub fn event_proxy(&self) -> EventProxy {
+         self.backend.event_proxy()
+--- a/crates/rattlekit-runtime-wry/src/runtime.rs
++++ b/crates/rattlekit-runtime-wry/src/runtime.rs
+@@ -15,9 +15,9 @@
+ use std::time::Duration;
+ 
+ use rattlekit_runtime::{
+-    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage, Runtime,
+-    RuntimeBackend, RuntimeError, RuntimeHandle, WebviewAttributes, WebviewId, WindowAction,
+-    WindowAttributes, WindowId,
++    origin_matches, origin_of, AssetRequest, CloseHook, DrainWork, EventProxy, IpcMessage,
++    NavigationHandler, NewWindowHandler, PageLoadHandler, Runtime, RuntimeBackend, RuntimeError,
++    RuntimeHandle, WebviewAttributes, WebviewId, WindowAction, WindowAttributes, WindowId,
+ };
+ use tao::dpi::LogicalSize;
+ use tao::event::{Event, WindowEvent};
+@@ -103,6 +103,52 @@
+         /// Result channel back to the caller.
+         reply: mpsc::Sender<Result<(), RuntimeError>>,
+     },
++    /// Prism 0001: show or hide a webview without closing it (its session,
++    /// history and scroll position survive). Tab switching, lock screens.
++    SetWebviewVisible {
++        webview: u32,
++        visible: bool,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: load a URL in a webview, keeping its history.
++    NavigateWebview {
++        webview: u32,
++        url: String,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: close a webview and drop its session.
++    CloseWebview {
++        webview: u32,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: go back one entry in the webview's session history.
++    WebviewBack {
++        webview: u32,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: go forward one entry in the webview's session history.
++    WebviewForward {
++        webview: u32,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: set the webview's zoom level (1.0 = default).
++    SetWebviewZoom {
++        webview: u32,
++        zoom: f64,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
++    /// Prism 0001: query the URL a webview currently shows.
++    WebviewUrl {
++        webview: u32,
++        reply: mpsc::Sender<Result<String, RuntimeError>>,
++    },
++    /// Prism 0001: repack a webview in its GtkBox (expand, fixed height).
++    SetWebviewPacking {
++        webview: u32,
++        expand: bool,
++        height_request: Option<i32>,
++        reply: mpsc::Sender<Result<(), RuntimeError>>,
++    },
+     /// Run a boxed closure on the main thread.
+     Task(Box<dyn FnOnce() + Send>),
+ }
+@@ -155,6 +201,18 @@
+     CloseWindow {
+         window: u32,
+     },
++    // Prism 0001: queued webview operations (applied on the loop thread).
++    SetWebviewVisible { webview: u32, visible: bool },
++    NavigateWebview { webview: u32, url: String },
++    CloseWebview { webview: u32 },
++    WebviewBack { webview: u32 },
++    WebviewForward { webview: u32 },
++    SetWebviewZoom { webview: u32, zoom: f64 },
++    SetWebviewPacking {
++        webview: u32,
++        expand: bool,
++        height_request: Option<i32>,
++    },
+     Task(Box<dyn FnOnce() + Send>),
+ }
+ 
+@@ -457,6 +515,134 @@
+         self.wait(answer)?
+     }
+ 
++    // ---- Prism 0001: browser webview operations ----------------------------
++
++    fn set_webview_visible(&self, webview: WebviewId, visible: bool) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::SetWebviewVisible {
++                webview: webview.0,
++                visible,
++            });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::SetWebviewVisible {
++            webview: webview.0,
++            visible,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn navigate_webview(&self, webview: WebviewId, url: &str) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::NavigateWebview {
++                webview: webview.0,
++                url: url.to_string(),
++            });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::NavigateWebview {
++            webview: webview.0,
++            url: url.to_string(),
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn close_webview(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::CloseWebview { webview: webview.0 });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::CloseWebview {
++            webview: webview.0,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn webview_back(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::WebviewBack { webview: webview.0 });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::WebviewBack {
++            webview: webview.0,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn webview_forward(&self, webview: WebviewId) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self
++                .queue(Pending::WebviewForward { webview: webview.0 });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::WebviewForward {
++            webview: webview.0,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn set_webview_zoom(&self, webview: WebviewId, zoom: f64) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::SetWebviewZoom {
++                webview: webview.0,
++                zoom,
++            });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::SetWebviewZoom {
++            webview: webview.0,
++            zoom,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
++    fn webview_url(&self, webview: WebviewId) -> Result<String, RuntimeError> {
++        if delivery(on_main_thread()) == Delivery::Inline {
++            if let Some(result) = with_main_state(|state| webview_url(webview.0, state)) {
++                return result;
++            }
++            return Err(RuntimeError::MainThread(
++                "main state busy: query webview_url from a worker thread".into(),
++            ));
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::WebviewUrl {
++            webview: webview.0,
++            reply,
++        })?;
++        let url = self.wait(answer)??;
++        Ok(url)
++    }
++
++    fn set_webview_packing(
++        &self,
++        webview: WebviewId,
++        expand: bool,
++        height_request: Option<i32>,
++    ) -> Result<(), RuntimeError> {
++        if on_main_thread() {
++            return self.queue(Pending::SetWebviewPacking {
++                webview: webview.0,
++                expand,
++                height_request,
++            });
++        }
++        let (reply, answer) = mpsc::channel();
++        self.send(RuntimeCommand::SetWebviewPacking {
++            webview: webview.0,
++            expand,
++            height_request,
++            reply,
++        })?;
++        self.wait(answer)?
++    }
++
+     fn event_proxy(&self) -> EventProxy {
+         let proxy = self.shared.proxy.clone();
+         EventProxy::new(move |event: rattlekit_runtime::RuntimeEvent| {
+@@ -957,6 +1143,23 @@
+         Pending::FocusWindow { window } => focus_window(window, state).map(|_| false),
+         // Closing the last window must end the loop, not just remove it.
+         Pending::CloseWindow { window } => close_window(window, state),
++        Pending::SetWebviewVisible { webview, visible } => {
++            set_webview_visible(webview, visible, state).map(|_| false)
++        }
++        Pending::NavigateWebview { webview, url } => {
++            navigate_webview(webview, &url, state).map(|_| false)
++        }
++        Pending::CloseWebview { webview } => close_webview(webview, state).map(|_| false),
++        Pending::WebviewBack { webview } => webview_back(webview, state).map(|_| false),
++        Pending::WebviewForward { webview } => webview_forward(webview, state).map(|_| false),
++        Pending::SetWebviewZoom { webview, zoom } => {
++            set_webview_zoom(webview, zoom, state).map(|_| false)
++        }
++        Pending::SetWebviewPacking {
++            webview,
++            expand,
++            height_request,
++        } => set_webview_packing(webview, expand, height_request, state).map(|_| false),
+         Pending::Task(task) => {
+             task();
+             Ok(false)
+@@ -1036,6 +1239,49 @@
+                 }
+             }
+         }
++        RuntimeCommand::SetWebviewVisible {
++            webview,
++            visible,
++            reply,
++        } => {
++            let result = MAIN.with(|main| set_webview_visible(webview, visible, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::NavigateWebview { webview, url, reply } => {
++            let result = MAIN.with(|main| navigate_webview(webview, &url, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::CloseWebview { webview, reply } => {
++            let result = MAIN.with(|main| close_webview(webview, &mut main.borrow_mut()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::WebviewBack { webview, reply } => {
++            let result = MAIN.with(|main| webview_back(webview, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::WebviewForward { webview, reply } => {
++            let result = MAIN.with(|main| webview_forward(webview, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::SetWebviewZoom { webview, zoom, reply } => {
++            let result = MAIN.with(|main| set_webview_zoom(webview, zoom, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::WebviewUrl { webview, reply } => {
++            let result = MAIN.with(|main| webview_url(webview, &main.borrow()));
++            let _ = reply.send(result);
++        }
++        RuntimeCommand::SetWebviewPacking {
++            webview,
++            expand,
++            height_request,
++            reply,
++        } => {
++            let result = MAIN.with(|main| {
++                set_webview_packing(webview, expand, height_request, &main.borrow())
++            });
++            let _ = reply.send(result);
++        }
+         RuntimeCommand::Task(task) => task(),
+     }
+     false
+@@ -1068,6 +1314,207 @@
+     Ok(())
+ }
+ 
++// ---- Prism patch 0001: browser webview operations --------------------------
++//
++// wry packs every webview it builds directly into the window's vertical
++// GtkBox in creation order, so the Nth entry of `WindowState::webviews`
++// maps to the Nth child of the box. These helpers resolve that mapping and
++// steer the platform widget: repack it (chrome strip vs filling content),
++// show or hide it (tab switch, lock screen), close it, and on Linux drive
++// session history and zoom through the WebKitWebView itself.
++
++/// Resolves `webview` to its wry handle, from the loop state.
++fn wry_webview<'a>(webview: u32, state: &'a MainState) -> Result<&'a WebView, RuntimeError> {
++    state
++        .windows
++        .values()
++        .find_map(|window| {
++            window
++                .webviews
++                .iter()
++                .find(|(id, _)| *id == webview)
++                .map(|(_, webview)| webview)
++        })
++        .ok_or(RuntimeError::UnknownWebview(WebviewId(webview)))
++}
++
++/// Resolves `webview` to the GTK box it is packed in and its widget.
++#[cfg(target_os = "linux")]
++fn webview_widget(
++    webview: u32,
++    state: &MainState,
++) -> Result<(gtk::Box, gtk::Widget), RuntimeError> {
++    use gtk::prelude::ContainerExt;
++    use tao::platform::unix::WindowExtUnix;
++
++    let (index, window_state) = state
++        .windows
++        .values()
++        .find_map(|window| {
++            window
++                .webviews
++                .iter()
++                .position(|(id, _)| *id == webview)
++                .map(|index| (index, window))
++        })
++        .ok_or(RuntimeError::UnknownWebview(WebviewId(webview)))?;
++    let vbox = window_state
++        .window
++        .default_vbox()
++        .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
++    let mut children: Vec<gtk::Widget> = Vec::new();
++    vbox.foreach(|child| children.push(child.clone()));
++    let widget = children
++        .get(index)
++        .cloned()
++        .ok_or_else(|| RuntimeError::Webview(format!("webview {webview} has no gtk widget")))?;
++    Ok((vbox.clone(), widget))
++}
++
++/// Shows or hides a webview, cross-platform via wry: the session is kept.
++fn set_webview_visible(webview: u32, visible: bool, state: &MainState) -> Result<(), RuntimeError> {
++    wry_webview(webview, state)?
++        .set_visible(visible)
++        .map_err(|error| RuntimeError::Webview(error.to_string()))
++}
++
++/// Loads `url` in a webview, keeping its session history.
++fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), RuntimeError> {
++    wry_webview(webview, state)?
++        .load_url(url)
++        .map_err(|error| RuntimeError::Webview(error.to_string()))
++}
++
++/// Returns the URL a webview currently shows.
++fn webview_url(webview: u32, state: &MainState) -> Result<String, RuntimeError> {
++    wry_webview(webview, state)?
++        .url()
++        .map_err(|error| RuntimeError::Webview(error.to_string()))
++}
++
++/// Closes a webview: drops the wry handle (which detaches the widget) and
++/// removes it from its container.
++#[cfg(target_os = "linux")]
++fn close_webview(webview: u32, state: &mut MainState) -> Result<(), RuntimeError> {
++    use gtk::prelude::{ContainerExt, WidgetExt};
++
++    let (vbox, widget) = webview_widget(webview, state)?;
++    let window_id = state
++        .windows
++        .iter()
++        .find(|(_, window)| window.webviews.iter().any(|(id, _)| *id == webview))
++        .map(|(id, _)| *id)
++        .ok_or(RuntimeError::UnknownWebview(WebviewId(webview)))?;
++    let window_state = state.windows.get_mut(&window_id).unwrap();
++    let index = window_state
++        .webviews
++        .iter()
++        .position(|(id, _)| *id == webview)
++        .unwrap();
++    let (_, webview_handle) = window_state.webviews.remove(index);
++    drop(webview_handle);
++    // The wry drop normally detaches the widget; remove it if it did not.
++    if widget.parent().is_some() {
++        vbox.remove(&widget);
++    }
++    Ok(())
++}
++
++#[cfg(not(target_os = "linux"))]
++fn close_webview(_webview: u32, _state: &mut MainState) -> Result<(), RuntimeError> {
++    Err(RuntimeError::Webview(
++        "close_webview is Linux-only in this Prism patch".into(),
++    ))
++}
++
++/// Goes back one entry in the webview's session history (Linux: WebKit).
++#[cfg(target_os = "linux")]
++fn webview_back(webview: u32, state: &MainState) -> Result<(), RuntimeError> {
++    use gtk::glib::Cast;
++    use webkit2gtk::WebViewExt;
++
++    let (_, widget) = webview_widget(webview, state)?;
++    let webkit = widget
++        .dynamic_cast_ref::<webkit2gtk::WebView>()
++        .ok_or_else(|| RuntimeError::Webview("webview widget is not a WebKitWebView".into()))?;
++    webkit.go_back();
++    Ok(())
++}
++
++#[cfg(not(target_os = "linux"))]
++fn webview_back(_webview: u32, _state: &MainState) -> Result<(), RuntimeError> {
++    Err(RuntimeError::Webview("webview_back is Linux-only".into()))
++}
++
++/// Goes forward one entry in the webview's session history (Linux: WebKit).
++#[cfg(target_os = "linux")]
++fn webview_forward(webview: u32, state: &MainState) -> Result<(), RuntimeError> {
++    use gtk::glib::Cast;
++    use webkit2gtk::WebViewExt;
++
++    let (_, widget) = webview_widget(webview, state)?;
++    let webkit = widget
++        .dynamic_cast_ref::<webkit2gtk::WebView>()
++        .ok_or_else(|| RuntimeError::Webview("webview widget is not a WebKitWebView".into()))?;
++    webkit.go_forward();
++    Ok(())
++}
++
++#[cfg(not(target_os = "linux"))]
++fn webview_forward(_webview: u32, _state: &MainState) -> Result<(), RuntimeError> {
++    Err(RuntimeError::Webview("webview_forward is Linux-only".into()))
++}
++
++/// Sets the zoom level (1.0 = default) (Linux: WebKit).
++#[cfg(target_os = "linux")]
++fn set_webview_zoom(webview: u32, zoom: f64, state: &MainState) -> Result<(), RuntimeError> {
++    use gtk::glib::Cast;
++    use webkit2gtk::WebViewExt;
++
++    let (_, widget) = webview_widget(webview, state)?;
++    let webkit = widget
++        .dynamic_cast_ref::<webkit2gtk::WebView>()
++        .ok_or_else(|| RuntimeError::Webview("webview widget is not a WebKitWebView".into()))?;
++    webkit.set_zoom_level(zoom);
++    Ok(())
++}
++
++#[cfg(not(target_os = "linux"))]
++fn set_webview_zoom(_webview: u32, _zoom: f64, _state: &MainState) -> Result<(), RuntimeError> {
++    Err(RuntimeError::Webview("set_webview_zoom is Linux-only".into()))
++}
++
++/// Repacks a webview: `expand` fills the GtkBox's leftover space,
++/// `height_request` pins a fixed height (the chrome strip).
++#[cfg(target_os = "linux")]
++fn set_webview_packing(
++    webview: u32,
++    expand: bool,
++    height_request: Option<i32>,
++    state: &MainState,
++) -> Result<(), RuntimeError> {
++    use gtk::prelude::{BoxExt, WidgetExt};
++
++    let (vbox, widget) = webview_widget(webview, state)?;
++    if let Some(height) = height_request {
++        widget.set_height_request(height);
++    }
++    vbox.set_child_packing(&widget, expand, true, 0, gtk::PackType::Start);
++    Ok(())
++}
++
++#[cfg(not(target_os = "linux"))]
++fn set_webview_packing(
++    _webview: u32,
++    _expand: bool,
++    _height_request: Option<i32>,
++    _state: &MainState,
++) -> Result<(), RuntimeError> {
++    Err(RuntimeError::Webview(
++        "set_webview_packing is Linux-only".into(),
++    ))
++}
++
+ fn create_webview(
+     id: u32,
+     window: u32,
+@@ -1090,6 +1537,12 @@
+         custom_protocols,
+         allowed_origins,
+         external_origins,
++        navigation_handler,
++        page_load_handler,
++        new_window_handler,
++        expand,
++        height_request,
++        visible,
+     } = attrs;
+     let mut builder = WebViewBuilder::new().with_url(url);
+     for script in initialization_script {
+@@ -1128,7 +1581,17 @@
+         allowed_origins,
+         external_origins,
+     };
+-    let webview = build_webview(builder, tao_window, policy)?;
++    let webview = build_webview(
++        builder,
++        tao_window,
++        policy,
++        navigation_handler,
++        page_load_handler,
++        new_window_handler,
++        expand,
++        height_request,
++        visible,
++    )?;
+     webviews.push((id, webview));
+     Ok(())
+ }
+@@ -1276,22 +1739,54 @@
+     builder: WebViewBuilder<'a>,
+     window: &'a Window,
+     policy: NavPolicy,
++    navigation_handler: Option<NavigationHandler>,
++    page_load_handler: Option<PageLoadHandler>,
++    new_window_handler: Option<NewWindowHandler>,
++    expand: bool,
++    height_request: Option<i32>,
++    visible: bool,
+ ) -> Result<WebView, RuntimeError> {
+-    // Only the app's own protocol (and the configured dev origin) may be
+-    // navigated to: a page loaded from elsewhere must never inherit the
+-    // IPC bridge.
+-    let policy = Arc::new(policy);
+-    let for_new_window = Arc::clone(&policy);
+-    // wry 0.55 hands the navigation handler only the URL, not the platform's
+-    // navigation action, so the main frame and subframes cannot be told
+-    // apart. Residual behaviour on macOS and WebKitGTK: a frame navigation
+-    // (an iframe's src or a link inside one) is decided like a main-frame
+-    // one, so an iframe bound for an `openExternal` origin opens a browser
+-    // tab instead of the iframe loading (the handler still returns false).
+-    // Windows WebView2 only reports top-level navigations to this handler.
+-    let builder = builder
+-        .with_navigation_handler(move |url| policy.navigate(&url))
+-        .with_new_window_req_handler(move |url, _features| for_new_window.new_window(&url));
++    // Prism 0001: a per-webview navigation handler replaces the default
++    // app-shell policy — a browser's content webview loads http(s) pages,
++    // which the default policy never allows. New-window requests are handed
++    // to the app (a browser opens a tab) when it set a handler; with a
++    // custom navigation policy but no handler they are swallowed, never
++    // spawned as rogue windows.
++    let builder = match navigation_handler {
++        Some(handler) => {
++            let builder = builder.with_navigation_handler(move |url| handler(&url));
++            match new_window_handler {
++                Some(handler) => builder.with_new_window_req_handler(move |url, _features| {
++                    handler(&url);
++                    wry::NewWindowResponse::Deny
++                }),
++                None => builder
++                    .with_new_window_req_handler(|_url, _features| wry::NewWindowResponse::Deny),
++            }
++        }
++        None => {
++            // Only the app's own protocol (and the configured dev origin) may
++            // be navigated to: a page loaded from elsewhere must never
++            // inherit the IPC bridge.
++            let policy = Arc::new(policy);
++            let for_new_window = Arc::clone(&policy);
++            builder
++                .with_navigation_handler(move |url| policy.navigate(&url))
++                .with_new_window_req_handler(move |url, _features| {
++                    for_new_window.new_window(&url)
++                })
++        }
++    };
++    // Prism 0001: page-load reports, mapped to the runtime-neutral event.
++    let builder = match page_load_handler {
++        Some(handler) => builder.with_on_page_load_handler(move |event, url| {
++            handler(rattlekit_runtime::PageLoadEvent {
++                started: matches!(event, wry::PageLoadEvent::Started),
++                url,
++            });
++        }),
++        None => builder,
++    };
+     #[cfg(target_os = "linux")]
+     {
+         use tao::platform::unix::WindowExtUnix;
+@@ -1299,12 +1794,29 @@
+         let vbox = window
+             .default_vbox()
+             .ok_or_else(|| RuntimeError::Webview("window has no gtk container".into()))?;
+-        builder
++        let webview = builder
+             .build_gtk(vbox)
+-            .map_err(|error| RuntimeError::Webview(error.to_string()))
++            .map_err(|error| RuntimeError::Webview(error.to_string()))?;
++        // Prism 0001: wry packs every webview expand+fill into the GtkBox;
++        // repack the just-created webview (the last child) per attributes so
++        // a chrome strip keeps its fixed height while content fills the rest.
++        {
++            use gtk::prelude::{BoxExt, ContainerExt, WidgetExt};
++            let mut children: Vec<gtk::Widget> = Vec::new();
++            vbox.foreach(|child| children.push(child.clone()));
++            if let Some(widget) = children.last() {
++                if let Some(height) = height_request {
++                    widget.set_height_request(height);
++                }
++                widget.set_visible(visible);
++                vbox.set_child_packing(widget, expand, true, 0, gtk::PackType::Start);
++            }
++        }
++        Ok(webview)
+     }
+     #[cfg(not(target_os = "linux"))]
+     {
++        let _ = (expand, height_request, visible);
+         builder
+             .build(window)
+             .map_err(|error| RuntimeError::Webview(error.to_string()))
+--- a/crates/rattlekit-runtime-wry/Cargo.toml
++++ b/crates/rattlekit-runtime-wry/Cargo.toml
+@@ -33,3 +33,10 @@
+ [target.'cfg(windows)'.dependencies.open]
+ version = "5"
+ features = ["shellexecute-on-windows"]
++
++# Prism patch 0001: direct GTK/WebKit access so the runtime can repack,
++# show/hide, close and steer webviews. Same versions wry uses, so the crate
++# instances unify with wry's own handles.
++[target.'cfg(target_os = "linux")'.dependencies]
++gtk = { version = "0.18" }
++webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }

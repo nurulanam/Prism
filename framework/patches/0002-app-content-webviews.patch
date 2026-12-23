@@ -1,0 +1,162 @@
+Prism patch 0002: content webviews on the app layer.
+
+Thin AppHandle wrappers over the patch-0001 runtime ops: create a
+content webview (browser tab, lock overlay) inside a labelled window,
+show/hide, navigate, close, back/forward, zoom, current URL, repack,
+evaluate script in a content webview, and resolve the chrome webview
+id for a window label. No new state, no Builder changes, no page-token
+plumbing: the app owns authentication for its own prism:// pages.
+
+--- a/crates/rattlekit/src/app.rs
++++ b/crates/rattlekit/src/app.rs
+@@ -419,6 +419,7 @@
+                     custom_protocols: vec![protocol.clone()],
+                     allowed_origins: allowed_origins.clone(),
+                     external_origins: external_origins.clone(),
++                    ..Default::default()
+                 }
+             });
+ 
+@@ -735,6 +736,93 @@
+         Ok(dir)
+     }
+ 
++    // ---- Prism patch 0002: browser content webviews ------------------------
++
++    /// Creates a webview inside the window `window_label` with app-supplied
++    /// attributes — a browser tab, a lock screen overlay. Unlike the
++    /// configured windows' webviews it has no IPC bridge and no page token
++    /// unless `attrs` supplies handlers: the app owns whatever
++    /// authentication its own pages need.
++    pub fn create_content_webview(
++        &self,
++        window_label: &str,
++        attrs: WebviewAttributes,
++    ) -> Result<WebviewId, Error> {
++        let window_id = *lock_or_recover(&self.windows)
++            .get(window_label)
++            .ok_or_else(|| Error::Runtime(format!("unknown window {window_label:?}")))?;
++        Ok(self.handle.create_webview(window_id, attrs)?)
++    }
++
++    /// Prism patch 0002: the webview created for the window `label` (the
++    /// chrome in a browser app), if the window exists.
++    pub fn webview_for_window(&self, label: &str) -> Option<WebviewId> {
++        Some(*lock_or_recover(&self.webviews).get(label)?)
++    }
++
++    /// Prism patch 0002: evaluates `js` in a content webview. The prism://
++    /// page bridge uses it to resolve invoke promises and to ask for the
++    /// page title after a load finishes.
++    pub fn evaluate_script(&self, webview: WebviewId, js: &str) -> Result<(), Error> {
++        self.handle.evaluate_script(webview, js)?;
++        Ok(())
++    }
++
++    /// Shows or hides `webview` without closing it: its session, history and
++    /// scroll position survive. This is tab switching and the lock screen.
++    pub fn set_webview_visible(&self, webview: WebviewId, visible: bool) -> Result<(), Error> {
++        self.handle.set_webview_visible(webview, visible)?;
++        Ok(())
++    }
++
++    /// Loads `url` in `webview`, keeping its session history.
++    pub fn navigate_webview(&self, webview: WebviewId, url: &str) -> Result<(), Error> {
++        self.handle.navigate_webview(webview, url)?;
++        Ok(())
++    }
++
++    /// Closes `webview` and drops its session.
++    pub fn close_content_webview(&self, webview: WebviewId) -> Result<(), Error> {
++        self.handle.close_webview(webview)?;
++        Ok(())
++    }
++
++    /// Goes back one entry in `webview`'s session history (Linux).
++    pub fn webview_back(&self, webview: WebviewId) -> Result<(), Error> {
++        self.handle.webview_back(webview)?;
++        Ok(())
++    }
++
++    /// Goes forward one entry in `webview`'s session history (Linux).
++    pub fn webview_forward(&self, webview: WebviewId) -> Result<(), Error> {
++        self.handle.webview_forward(webview)?;
++        Ok(())
++    }
++
++    /// Sets `webview`'s zoom level, `1.0` = default (Linux).
++    pub fn set_webview_zoom(&self, webview: WebviewId, zoom: f64) -> Result<(), Error> {
++        self.handle.set_webview_zoom(webview, zoom)?;
++        Ok(())
++    }
++
++    /// Returns the URL `webview` currently shows.
++    pub fn webview_url(&self, webview: WebviewId) -> Result<String, Error> {
++        Ok(self.handle.webview_url(webview)?)
++    }
++
++    /// Repacks `webview` in its GtkBox (Linux): `expand` fills leftover
++    /// space, `height_request` pins a fixed height.
++    pub fn set_webview_packing(
++        &self,
++        webview: WebviewId,
++        expand: bool,
++        height_request: Option<i32>,
++    ) -> Result<(), Error> {
++        self.handle
++            .set_webview_packing(webview, expand, height_request)?;
++        Ok(())
++    }
++
+     /// Closes the window `label`, ending the app when it was the last one.
+     pub fn close(&self, label: &str) -> Result<(), Error> {
+         // Forgot before the close, under one lock, so a concurrent
+@@ -1244,6 +1332,40 @@
+ 
+     #[cfg(feature = "wry")]
+     impl rattlekit_runtime::RuntimeBackend for NoopBackend {
++        fn set_webview_visible(
++            &self,
++            _webview: WebviewId,
++            _visible: bool,
++        ) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn navigate_webview(&self, _webview: WebviewId, _url: &str) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn close_webview(&self, _webview: WebviewId) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn webview_back(&self, _webview: WebviewId) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn webview_forward(&self, _webview: WebviewId) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn set_webview_zoom(&self, _webview: WebviewId, _zoom: f64) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++        fn webview_url(&self, _webview: WebviewId) -> Result<String, RuntimeError> {
++            Err(RuntimeError::UnknownWebview(WebviewId(0)))
++        }
++        fn set_webview_packing(
++            &self,
++            _webview: WebviewId,
++            _expand: bool,
++            _height_request: Option<i32>,
++        ) -> Result<(), RuntimeError> {
++            Ok(())
++        }
++
+         fn create_window(
+             &self,
+             _attrs: rattlekit_runtime::WindowAttributes,
+@@ -1327,6 +1449,7 @@
+                 }],
+                 allowed_origins: Vec::new(),
+                 external_origins: Vec::new(),
++                ..Default::default()
+             },
+         )
+     }

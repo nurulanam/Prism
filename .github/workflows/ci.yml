@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  vendor-check:
+    name: Framework patch series integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: upstream@pinned-SHA + patches must reproduce framework/
+        run: bash scripts/vendor-check.sh
+
+  build:
+    name: Build & test (Linux, WebKitGTK)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install WebKitGTK / GTK build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libglib2.0-dev \
+            build-essential pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+
+      - name: Unit tests (lock, shield, tabs)
+        run: |
+          set -o pipefail
+          cargo test -p prism-lock -p prism-shield -p prism-tabs 2>&1 | tee /tmp/test.log
+
+      - name: Build the host (release)
+        run: |
+          set -o pipefail
+          cargo build --release -p prism-host 2>&1 | tee /tmp/build.log
+
+      - name: Surface errors as annotations (sandbox cannot fetch job logs)
+        if: always()
+        run: |
+          for f in /tmp/test.log /tmp/build.log; do
+            [ -f "$f" ] || continue
+            sed 's/\x1b\[[0-9;]*m//g' "$f" | awk '/^error/{err=$0; getline l1; getline l2; getline l3; print err " | " l1 " | " l2 " | " l3}' | sort -u | head -10 | while IFS= read -r line; do
+              echo "::error::${line:0:1000}"
+            done
+            grep -E "panicked at|test result: FAILED" "$f" | sed 's/\x1b\[[0-9;]*m//g' | head -8 | while IFS= read -r line; do
+              echo "::error::${line:0:450}"
+            done
+          done
+
+      - name: Host binary size budget (lightness is a feature)
+        run: |
+          SIZE=$(stat -c%s target/release/prism-host)
+          echo "host binary: $SIZE bytes"
+          # Stripped release host should stay tiny (RattleKit measured
+          # ~1.8 MB; Prism adds pages, lock and shield logic).
+          if [ "$SIZE" -gt 20971520 ]; then
+            echo "::warning::host binary grew beyond 20 MiB — check deps"
+          fi
+
+  package:
+    name: Package .deb
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install WebKitGTK / GTK build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev build-essential pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: cargo-deb
+        run: |
+          cargo install cargo-deb --locked
+          cargo deb -p prism-host --output prism-browser_0.1.0_amd64.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-browser-deb
+          path: prism-browser_0.1.0_amd64.deb

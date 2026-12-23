@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<!-- Design-preview stand-in for a fetched web page (the real app renders
+     real pages in their own webviews). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Example — preview</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+  body { display: flex; align-items: center; justify-content: center; text-align: center; }
+  .card { max-width: 460px; }
+  .mock-bar { position: fixed; top: 0; left: 0; right: 0; background: var(--surface-2); border-bottom: 1px dashed var(--border-strong); color: var(--text-faint); font-size: 11px; padding: 4px 10px; text-align: left; }
+</style>
+</head>
+<body>
+<div class="mock-bar">design preview — real pages render in their own OS webview</div>
+<div class="card">
+  <div class="spectrum-bar" style="width: 44px; margin: 0 auto 14px;"></div>
+  <h1 style="font-size: 20px;">This is where the web goes</h1>
+  <p class="muted">In the running browser, each tab is a real WebKitGTK webview
+  living below the chrome strip — sessions, scroll positions, forms and media
+  stay alive while you switch tabs, and the Browser Lock hides them all at
+  once without reloading anything.</p>
+  <p class="faint" style="font-size: 12px;">Adopted from a clean Chromium-free stack:
+  Rust host + RattleKit + WebKitGTK.</p>
+</div>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/RONNCC/rattlekit/master/schema/rattlekit.schema.json",
+  "productName": "prism",
+  "version": "0.1.0",
+  "identifier": "com.prism.Browser",
+  "build": {
+    "beforeDevCommand": "",
+    "devUrl": null,
+    "beforeBuildCommand": "",
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Prism",
+        "width": 1240,
+        "height": 800,
+        "resizable": true
+      }
+    ],
+    "security": { "csp": null, "capabilities": ["default"] }
+  },
+  "bundle": { "active": true, "targets": "all", "icon": [] }
+}

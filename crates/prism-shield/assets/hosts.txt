@@ -1,0 +1,144 @@
+# Prism Shield default blocklist (Phase 0 navigation-level list)
+# Format: "category host" — blocks the host and every subdomain.
+# Ships in the package: first launch works with no network (spec §10).
+# Phase 2 replaces this with full content filters (EasyList/EasyPrivacy).
+
+# ---- ads -------------------------------------------------------------------
+ads doubleclick.net
+ads googlesyndication.com
+ads googleadservices.com
+ads adservice.google.com
+ads googletagservices.com
+ads ads.yahoo.com
+ads adtechus.com
+ads adnxs.com
+ads adsystem.com
+ads amazon-adsystem.com
+ads criteo.com
+ads criteo.net
+ads taboola.com
+ads outbrain.com
+ads sharethrough.com
+ads pubmatic.com
+ads rubiconproject.com
+ads openx.net
+ads indexww.com
+ads casalemedia.com
+ads 33across.com
+ads yieldmo.com
+ads smartadserver.com
+ads teads.tv
+ads media.net
+ads revcontent.com
+ads mgid.com
+ads zedo.com
+ads adcolony.com
+ads moatads.com
+ads moatpixel.com
+ads adform.net
+ads adroll.com
+ads bidr.io
+ads everesttech.net
+ads yieldlab.net
+ads advertnet.com
+ads adzerk.net
+ads audience.network
+ads bannerflow.com
+
+# ---- trackers --------------------------------------------------------------
+trackers google-analytics.com
+trackers googletagmanager.com
+trackers googletagservices.com
+trackers analytics.google.com
+trackers adobe.com
+trackers 2o7.net
+trackers demdex.net
+trackers omtrdc.net
+trackers scorecardresearch.com
+trackers quantserve.com
+trackers quantcount.com
+trackers chartbeat.com
+trackers chartbeat.net
+trackers parsely.com
+trackers hotjar.com
+trackers mixpanel.com
+trackers segment.io
+trackers segment.com
+trackers amplitude.com
+trackers fullstory.com
+trackers logrocket.com
+trackers mouseflow.com
+trackers crazyegg.com
+trackers luckyorange.com
+trackers inspectlet.com
+trackers newrelic.com
+trackers nr-data.net
+trackers sentry.io
+trackers branch.io
+trackers appsflyer.com
+trackers adjust.com
+trackers kochava.com
+trackers flurry.com
+trackers localytics.com
+trackers heap.io
+trackers heapanalytics.com
+trackers kissmetrics.io
+trackers matomo.cloud
+trackers clicky.com
+trackers statcounter.com
+trackers histats.com
+trackers addthis.com
+trackers sharethis.com
+trackers clicktale.net
+trackers content-insights.com
+trackers exelator.com
+trackers agkn.com
+trackers rlcdn.com
+trackers demdex.com
+trackers krxd.net
+trackers crwdcntrl.net
+trackers liveramp.com
+trackers id5-sync.com
+trackers adsafeprotected.com
+trackers doubleverify.com
+trackers ads-twitter.com
+trackers amazonpay.com
+trackers bam.nr-data.net
+trackers cloudfront-insights.com
+trackers pippio.com
+trackers sonobi.com
+trackers greystripe.com
+trackers sitescout.com
+trackers undertone.com
+trackers wavespotter.com
+
+# ---- social widgets (track you without an account) -------------------------
+social platform.twitter.com
+social syndication.twitter.com
+social connect.facebook.net
+social facebook.net
+social platform.linkedin.com
+social snap.licdn.com
+social px.ads.linkedin.com
+social api.pinterest.com
+social assets.pinterest.com
+social platform.instagram.com
+social ads.pinterest.com
+social analytics.tiktok.com
+social ads.tiktok.com
+
+# ---- fingerprinting --------------------------------------------------------
+fingerprinting fingerprintjs.com
+fingerprinting fpjs.io
+fingerprinting fpjsapi.site
+fingerprinting iovation.com
+fingerprinting maxmind.com
+fingerprinting perimeterx.net
+fingerprinting px-cdn.net
+fingerprinting distilnetworks.com
+fingerprinting shapesecurity.com
+fingerprinting ThreatMetrix.com
+
+# ---- known phishing/malware vectors (starter; blocklist updates daily later)
+malware trackserving.example
+malware redirect-tracker.example

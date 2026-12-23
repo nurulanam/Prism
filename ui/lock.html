@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- The Browser Lock screen. Native-prism page served at prism://localhost/lock,
+     shown as a full-window webview above everything while locked. No page
+     content is visible behind it; nothing reloads on unlock. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prism — Locked</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(1200px 700px at 50% -10%, rgba(124, 92, 255, 0.14), transparent 60%),
+      radial-gradient(900px 500px at 85% 110%, rgba(51, 214, 232, 0.08), transparent 55%),
+      var(--bg);
+  }
+  .lock { width: min(360px, 90vw); text-align: center; }
+  .lock .mark { margin-bottom: 18px; }
+  .lock h1 { font-size: 21px; margin: 0 0 6px; }
+  #reason { color: var(--text-muted); font-size: 13px; margin-bottom: 26px; min-height: 18px; }
+  #pin {
+    width: 200px;
+    text-align: center;
+    font-size: 22px;
+    letter-spacing: 10px;
+    padding: 12px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+  #pin:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  #feedback { min-height: 40px; margin-top: 14px; font-size: 13px; }
+  #feedback.error { color: var(--red); }
+  #feedback.wait { color: var(--amber); }
+  #fallback { margin-top: 26px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  #fallback button { font-size: 12.5px; color: var(--text-muted); }
+  .hint { color: var(--text-faint); font-size: 11.5px; margin-top: 30px; max-width: 300px; margin-left: auto; margin-right: auto; }
+</style>
+</head>
+<body>
+<div class="lock">
+  <svg class="mark" width="56" height="56" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="sp" x1="4" y1="30" x2="30" y2="6" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#7c5cff"/><stop offset="0.5" stop-color="#33d6e8"/><stop offset="1" stop-color="#ffb347"/>
+      </linearGradient>
+    </defs>
+    <path d="M17 3L31 28H3L17 3Z" stroke="url(#sp)" stroke-width="2" fill="none" stroke-linejoin="round"/>
+    <rect x="11.5" y="14" width="11" height="9" rx="2" fill="url(#sp)"/>
+    <path d="M13.5 14V12.2C13.5 10.7 14.8 9.6 17 9.6C19.2 9.6 20.5 10.7 20.5 12.2V14" stroke="url(#sp)" stroke-width="1.4"/>
+  </svg>
+  <h1>Browser locked</h1>
+  <div id="reason">Locked by you.</div>
+  <input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"
+         placeholder="&bull;&bull;&bull;&bull;" aria-label="Your PIN">
+  <div id="feedback"></div>
+  <div id="fallback">
+    <button id="forgot">Forgot your PIN?</button>
+    <div class="hint" id="fallback-note"></div>
+  </div>
+  <div class="hint">
+    Prism protects this <b>session</b>, not the disk — nothing reloads when you
+    unlock, and nothing about your tabs shows while locked.
+  </div>
+</div>
+<script src="prism-bridge.js"></script>
+<script>
+(function () {
+  var pin = document.getElementById("pin");
+  var feedback = document.getElementById("feedback");
+  var attempts = 0;
+
+  document.getElementById("reason").textContent = "Locked by you.";
+  // The host calls window.__PRISM__.onLock(reasonJson) right after engaging.
+  window.__PRISM_ON_LOCK__ = function (reason) {
+    // reason arrives as the serialized enum string (e.g. "\"user\"").
+    try {
+      var value = typeof reason === "string" ? JSON.parse(reason) : reason;
+      var copy = {
+        user: "Locked by you.",
+        idle: "Locked automatically after a period of inactivity.",
+        sleep: "Locked when your computer went to sleep.",
+        screen_lock: "Locked when your desktop session locked."
+      };
+      document.getElementById("reason").textContent =
+        copy[value && value.reason] || copy.user;
+    } catch (e) { /* keep default copy */ }
+    reset();
+  };
+
+  function reset() {
+    pin.value = "";
+    feedback.textContent = "";
+    feedback.className = "";
+    attempts = 0;
+    document.getElementById("fallback-note").textContent = "";
+    setTimeout(function () { pin.focus(); }, 60);
+  }
+
+  function say(message, kind) {
+    feedback.textContent = message;
+    feedback.className = kind || "";
+  }
+
+  function tryUnlock() {
+    var value = pin.value.trim();
+    if (!value) return;
+    say("Checking…");
+    window.__PRISM__.invoke("lock.attempt", { pin: value, method: "pin" })
+      .then(function (result) {
+        if (result && result.unlocked) {
+          say(""); pin.value = "";
+        } else {
+          attempts++;
+          wrong();
+        }
+      })
+      .catch(function (error) {
+        say(error.message || "Could not check that PIN.", "error");
+        pin.select();
+      });
+  }
+
+  function wrong() {
+    var left = 5 - attempts;
+    if (left > 0) {
+      say("Wrong PIN — " + left + (left === 1 ? " try" : " attempts") + " left before fallback unlocks.", "error");
+    } else {
+      say("PIN disabled after 5 attempts. Use your master password or system password (fallback unlock ships in Phase 1).", "error");
+    }
+    pin.value = "";
+    pin.focus();
+  }
+
+  pin.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") tryUnlock();
+  });
+  pin.addEventListener("input", function () {
+    if (pin.value.length >= 4 && /^\d+$/.test(pin.value)) tryUnlock();
+  });
+
+  document.getElementById("forgot").addEventListener("click", function () {
+    document.getElementById("fallback-note").textContent =
+      "Unlock with your master password or Linux system password. In this build the fallback providers are still landing in Phase 1 — until then the PIN is the only key, so keep it safe.";
+  });
+})();
+</script>
+</body>
+</html>
