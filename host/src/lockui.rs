@@ -273,7 +273,7 @@ pub fn start_login1_thread(manager: Manager) {
                 let going_to_sleep = signal
                     .body()
                     .deserialize::<(bool,)>()
-                    .map(|(start)| start)
+                    .map(|tuple| tuple.0)
                     .unwrap_or(true);
                 if going_to_sleep {
                     let handle = manager.state::<AppHandle>();
