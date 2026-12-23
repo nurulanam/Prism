@@ -90,3 +90,41 @@ jobs:
         with:
           name: prism-browser-deb
           path: prism-browser_0.1.0_amd64.deb
+
+  release:
+    # Publishes the .deb to the GitHub Release: a permanent download link
+    # (CI artifacts expire after 90 days). Runs only on pushes to main.
+    name: Publish release (.deb)
+    runs-on: ubuntu-24.04
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Download the packaged .deb
+        uses: actions/download-artifact@v4
+        with:
+          name: prism-browser-deb
+
+      - name: Attach to the v0.1.0 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la
+          TAG=v0.1.0
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Prism 0.1.0 — Phase 0" \
+              --notes "One browser. Infinite shapes. Maximum security.
+
+**Phase 0:** Rust host on RattleKit + WebKitGTK (the OS webview — no bundled engine).
+
+- Built-in Browser Lock: one keystroke locks the session (Ctrl+Shift+L), auto-lock on idle and sleep, PIN unlock (Argon2id, OS keyring), Settings Lock
+- Prism Shield: tracker/ad navigation blocking with the offline default list, HTTPS-Only, live dashboard
+- Tabs with session restore, pinned tabs, groups; prism:// new tab / shield / settings pages
+
+**Install (Ubuntu/Debian):** \`sudo apt install ./prism-browser_0.1.0_amd64.deb\`
+
+Honest limits: Browser Lock protects the session, not the disk; blocking is navigation-level in this phase; PIN is the only unlock method so far (master password / system auth land in Phase 1)."
+          fi
+          gh release upload "$TAG" prism-browser_0.1.0_amd64.deb --repo "$GITHUB_REPOSITORY" --clobber

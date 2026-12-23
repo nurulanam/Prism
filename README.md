@@ -64,6 +64,18 @@ product thinking; `docs/DECISIONS.md` records the pivot and what it changes.
 | `brand/` | Logo + mark concept |
 | `docs/` | Spec, architecture, Browser Lock spec, decision log |
 
+## Get Prism (download)
+
+- **Releases** — permanent `.deb` builds: <https://github.com/nurulanam/Prism/releases>
+- **CI artifacts** — every green run packages a `.deb` (90-day retention):
+  <https://github.com/nurulanam/Prism/actions>
+
+**Install (Ubuntu/Debian):**
+
+```bash
+sudo apt install ./prism-browser_0.1.0_amd64.deb
+```
+
 ## Build & run (a Linux desktop with WebKitGTK)
 
 ```bash
