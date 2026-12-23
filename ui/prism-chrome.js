@@ -4,7 +4,22 @@
 
   // ---- transport --------------------------------------------------------
   function invoke(cmd, payload) {
-    if (REAL) return window.rattlekit.invoke(cmd, payload);
+    // The host registers exactly ONE #[command] — prism_invoke(cmd, payload)
+    // — which fans out to the shared dispatcher. RattleKit maps the invoke
+    // payload's fields onto the command's arguments (one field per
+    // argument), so the envelope must carry {cmd, payload}: passing the
+    // dispatcher key ("browser.init") as the command name fails with
+    // "unknown command" on every call (D-008).
+    if (REAL) {
+      var call = window.rattlekit.invoke("prism_invoke", {
+        cmd: cmd,
+        payload: payload === undefined ? null : payload,
+      });
+      // Host errors must never vanish: log, then keep the rejection so a
+      // caller's own .catch still runs.
+      call["catch"](function (error) { console.error("prism: " + cmd + " failed:", error); });
+      return call;
+    }
     return mockInvoke(cmd, payload);
   }
   function listen(name, cb) {
@@ -180,8 +195,12 @@
   }
 
   // ---- boot -------------------------------------------------------------
-  invoke("state.sync", {}).then(applySnapshot).catch(function () {});
-  invoke("browser.init", {}).then(applySnapshot).catch(function () {});
+  invoke("state.sync", {}).then(applySnapshot).catch(function (error) {
+    console.error("prism: state.sync failed:", error);
+  });
+  invoke("browser.init", {}).then(applySnapshot).catch(function (error) {
+    console.error("prism: browser.init failed:", error);
+  });
 
   // ---- preview mock -----------------------------------------------------
   var mockId = 100;

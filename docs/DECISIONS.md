@@ -110,3 +110,20 @@ static preview and unit test passed:
    chrome page carries no inline scripts; prism:// pages are served by
    pages.rs without a CSP header today, so their inline scripts run, but
    new chrome-surface code goes through external files.
+
+## D-008 — one registered command: the chrome calls prism_invoke{cmd, payload}
+
+**Date:** 2026-12-23 · **Status:** accepted (fixes "UI renders, nothing responds")
+RattleKit resolves `window.rattlekit.invoke(command, payload)` against the
+registered `#[command]` functions and maps the payload object's fields onto
+the command's arguments (one field per argument). Prism registers exactly
+one command — `prism_invoke(cmd, payload)` — that fans out to the shared
+dispatcher shared with the prism:// page bridge. The chrome must therefore
+invoke `"prism_invoke"` carrying `{cmd: <dispatcher key>, payload: {...}}`;
+passing the dispatcher key (`"browser.init"`) as the command name fails
+with "unknown command" on every call, which the boot script's silent catch
+hid as a dead-but-rendering UI. prism:// pages are unaffected: they speak
+the token-gated page-bridge envelope straight to their IPC handler, not
+the command registry. Rule: host failures log on stderr
+(`[prism] command ... failed`), page failures log on the console — never a
+silent catch.

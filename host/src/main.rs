@@ -82,5 +82,12 @@ fn prism_invoke(
         return Err("app not ready".into());
     };
     let state = state.state::<PrismState>();
-    commands::dispatch(&cmd, payload.unwrap_or(serde_json::Value::Null), &state, &handle)
+    // Surface every dispatch failure on stderr: a silent Err here is a dead
+    // UI with no clue (the page's console is not visible in the field).
+    commands::dispatch(&cmd, payload.unwrap_or(serde_json::Value::Null), &state, &handle).map_err(
+        |error| {
+            eprintln!("[prism] command {cmd} failed: {error}");
+            error
+        },
+    )
 }

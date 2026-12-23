@@ -89,6 +89,11 @@ sudo rm -f /etc/apparmor.d/opt.prism-browser.prism
 sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || true
 ```
 
+**Nothing responds (UI renders, clicks do nothing)?** Fixed in 0.1.3 (the
+chrome invoked dispatcher keys as command names — D-008). Run `prism` from a
+terminal: every command failure now prints `[prism] command <name> failed:
+<reason>`.
+
 **Diagnostics:** run `prism` from a terminal — startup and page-load lines are
 printed with a `[prism]` prefix; `prism --version` prints the version. Include
 that output in a bug report.
