@@ -1,0 +1,4 @@
+#!/bin/sh
+# Prism launcher: put the browser on PATH as `prism` while the real
+# binary lives in /opt/prism-browser/.
+exec /opt/prism-browser/prism "$@"

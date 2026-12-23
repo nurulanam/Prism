@@ -84,12 +84,14 @@ jobs:
           cache-on-failure: true
       - name: cargo-deb
         run: |
+          VERSION=$(awk '/^\[workspace\.package\]/{f=1;next} /^\[/{f=0} f&&/^version *= */{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)
+          echo "Prism version: $VERSION"
           cargo install cargo-deb --locked
-          cargo deb -p prism-host --output prism-browser_0.1.0_amd64.deb
+          cargo deb -p prism-host --output "prism-browser_${VERSION}_amd64.deb"
       - uses: actions/upload-artifact@v4
         with:
           name: prism-browser-deb
-          path: prism-browser_0.1.0_amd64.deb
+          path: prism-browser_*_amd64.deb
 
   release:
     # Publishes the .deb to the GitHub Release: a permanent download link
@@ -108,15 +110,18 @@ jobs:
         with:
           name: prism-browser-deb
 
-      - name: Attach to the v0.1.0 release
+      - name: Attach to the release for this version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           ls -la
-          TAG=v0.1.0
+          VERSION=$(awk '/^\[workspace\.package\]/{f=1;next} /^\[/{f=0} f&&/^version *= */{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)
+          DEB=$(ls prism-browser_*_amd64.deb | head -1)
+          TAG="v$VERSION"
+          echo "Releasing $TAG ($DEB)"
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "Prism 0.1.0 — Phase 0" \
+              --title "Prism $VERSION — Phase 0" \
               --notes-file packaging/deb/RELEASE_NOTES.md
           fi
-          gh release upload "$TAG" prism-browser_0.1.0_amd64.deb --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" "$DEB" --repo "$GITHUB_REPOSITORY" --clobber
