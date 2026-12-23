@@ -1,0 +1,10 @@
+[package]
+name = "rattlekit-build"
+description = "Build tooling for RattleKit apps"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rattlekit-config = { path = "../rattlekit-config" }

@@ -1,0 +1,15 @@
+[package]
+name = "prism-lock"
+description = "Prism Browser Lock core: PIN hashing, rate limiting, lock state machine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+argon2 = { version = "0.5", features = ["std"] }
+rand = "0.8"
+serde = { workspace = true }
+subtle = "2"
+thiserror = "2"
+
+[dev-dependencies]

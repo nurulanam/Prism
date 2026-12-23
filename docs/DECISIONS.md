@@ -1,0 +1,65 @@
+# Decision Log
+
+## D-001 — Engine: Chromium fork → Rust + RattleKit + OS webview
+
+**Date:** 2026-12-23 · **Status:** accepted (owner decision)
+**Supersedes:** SPEC.md §5 ("Chromium base — FINAL")
+
+The owner directed a pivot: *"do with rust and rattle instead of c++ and
+need very lightweight browser."*
+
+**What changed**
+- Engine: no Chromium/Blink fork. Prism renders in the **OS webview**
+  (WebKitGTK 4.1 on Linux) via RattleKit (wry/tao). Compatibility: WebKit
+  renders the web; site-compat risk shifts from "same as Chrome" to "same
+  as GNOME Web" — accepted deliberately for weight.
+- UI: chrome and prism:// pages are HTML/CSS (the spec's "native Views C++"
+  requirement dies with the C++ base); the lock overlay remains a
+  **separate webview overlay** — still not a page you can navigate to.
+- Patch discipline: the spec's "numbered patch series only" rule survives,
+  applied to the vendored framework (`framework/patches/`) instead of the
+  Chromium tree.
+- Distribution: unchanged priorities (AppImage + .deb P0). No ~100 GB build
+  tree; CI builds in minutes instead of hours.
+
+**Kept from the spec**
+- Product principles, personas, MVP scope (§7), first-run flow, branding,
+  roadmap phases, success metrics (re-baselined for weight), Browser Lock
+  behaviour contract (§7.7), honest-limits language.
+
+**Consequences / risks**
+- WebKit engine share is small — some web-app edge cases will differ from
+  Chrome. Mitigation: track WebKitGTK releases; the distro ships engine
+  security fixes (no rebase treadmill).
+- RattleKit is 0.0.1 ("APIs change without notice"). Mitigation: pinned
+  SHA + patch series + CI integrity check; API gaps handled as small,
+  upstreamable patches (0001/0002 landed; accelerators as 0003 candidate).
+- Manifest V2/uBlock story from the spec does not apply to WebKit;
+  blocking is built-in (Shield) instead — arguably better aligned with the
+  "light first" principle.
+
+## D-002 — Lock unlock methods: PIN first, fallbacks Phase 1
+
+**Date:** 2026-12-23 · **Status:** accepted
+PIN (Argon2id, keyring-backed) is the only live unlock method in Phase 0.
+Master-password and system-auth providers are plumbed (enum, dispatcher,
+UI copy) and honestly report "not available in this build". The spec's
+recommendation (PIN daily, master password + PAM always available) stands
+for Phase 1; fingerprint via fprintd stays a convenience layer (Phase 2).
+
+## D-003 — Blocking scope in Phase 0: navigation-level
+
+**Date:** 2026-12-23 · **Status:** accepted
+MVP blocks at the navigation/new-window layer with an embedded offline
+list. Sub-resource/scriptlet blocking (the full ad-block experience) lands
+in Phase 2 via `WebKitUserContentFilterStore`. The dashboard and the docs
+say so explicitly — no overselling (spec principle 2).
+
+## D-004 — prism:// pages get a token-gated mini-bridge
+
+**Date:** 2026-12-23 · **Status:** accepted
+Fetched web pages get **no IPC at all**. Prism's own pages (newtab, shield,
+settings, lock) call host commands through a per-webview random token the
+prism:// protocol handler injects; responses evaluate only while the
+webview is still on prism://. This keeps the RattleKit capability model
+(chrome = capability file) and adds a second lock on every page surface.

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Prism Shield dashboard — the "proof" screen (spec §7.1): what was
+     blocked, per category and per host, live. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prism Shield</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+  .big { font-size: 40px; font-weight: 700; letter-spacing: -0.02em; }
+  .cat-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
+  .cat-row .name { width: 130px; flex: none; font-size: 13px; }
+  .cat-row .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-active); overflow: hidden; }
+  .cat-row .bar > div { height: 100%; border-radius: 4px; background: var(--spectrum); }
+  .cat-row .n { width: 46px; text-align: right; font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  td { padding: 7px 4px; border-bottom: 1px solid var(--border); font-family: var(--mono); }
+  td:last-child { text-align: right; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="spectrum-bar"></div>
+  <h1>Prism Shield</h1>
+  <p class="muted">Trackers and ads are blocked before they load — that is why
+  blocked pages load faster and use less memory. Decisions happen in the
+  browser, locally; nothing is reported to anyone.</p>
+
+  <div class="card row" style="margin-top: 18px;">
+    <div>
+      <div class="big spectrum-text" id="total">—</div>
+      <div class="muted" style="font-size: 12px;">trackers & ads blocked on this profile</div>
+    </div>
+    <div class="spacer"></div>
+    <div style="text-align: right;">
+      <div class="chip" id="host-count">— hosts in list</div>
+      <div style="margin-top: 8px;"><span class="chip ok" id="https-state">HTTPS-Only: —</span></div>
+    </div>
+  </div>
+
+  <h2>Blocked by category</h2>
+  <div class="card" id="cats"></div>
+
+  <h2>Most blocked hosts</h2>
+  <div class="card" id="hosts"></div>
+
+  <h2>Controls</h2>
+  <div class="card">
+    <div class="setting">
+      <div class="what"><b>Shields on</b><span>Decide every navigation against the blocklist. Off means sites load untouched.</span></div>
+      <button class="toggle" id="t-shield" role="switch" aria-label="Shields on"></button>
+    </div>
+    <div class="setting">
+      <div class="what"><b>HTTPS-Only mode</b><span>Plain http:// addresses are upgraded to https:// before loading.</span></div>
+      <button class="toggle" id="t-https" role="switch" aria-label="HTTPS-Only mode"></button>
+    </div>
+    <p class="faint" style="font-size: 11.5px; margin: 12px 0 0;">
+      MVP scope: navigation-level blocking (documents and window.open).
+      Sub-resource and scriptlet blocking ships in Phase 2 (see docs/ARCHITECTURE.md).
+    </p>
+  </div>
+</div>
+<script src="prism-bridge.js"></script>
+<script>
+(function () {
+  var snapshot = null;
+
+  function toggle(node, on) { node.classList.toggle("on", !!on); }
+
+  function render() {
+    if (!snapshot || !snapshot.shield) return;
+    var shield = snapshot.shield;
+    var stats = shield.stats || {};
+    document.getElementById("total").textContent = String(stats.total_blocked || 0);
+    document.getElementById("host-count").textContent = (shield.hosts || 0) + " hosts in list";
+    var https = document.getElementById("https-state");
+    https.textContent = "HTTPS-Only: " + (shield.https_only ? "on" : "off");
+    https.className = shield.https_only ? "chip ok" : "chip warn";
+
+    var cats = stats.per_category || {};
+    var max = Math.max.apply(null, [1].concat(Object.keys(cats).map(function (k) { return cats[k]; })));
+    var catsEl = document.getElementById("cats");
+    catsEl.innerHTML = "";
+    ["Ads", "Trackers", "Social widgets", "Fingerprinting", "Phishing / malware"].forEach(function (name) {
+      var n = cats[name] || 0;
+      var row = document.createElement("div");
+      row.className = "cat-row";
+      row.innerHTML = '<span class="name">' + name + '</span>' +
+        '<div class="bar"><div style="width:' + Math.round((n / max) * 100) + '%"></div></div>' +
+        '<span class="n">' + n + "</span>";
+      catsEl.appendChild(row);
+    });
+
+    var hosts = Object.keys(stats.per_host || {})
+      .sort(function (a, b) { return stats.per_host[b] - stats.per_host[a]; })
+      .slice(0, 8);
+    var hostsEl = document.getElementById("hosts");
+    hostsEl.innerHTML = hosts.length
+      ? '<table>' + hosts.map(function (h) {
+          return "<tr><td>" + h + "</td><td>" + stats.per_host[h] + "</td></tr>";
+        }).join("") + "</table>"
+      : '<span class="muted">Nothing blocked yet. Browse a news site and watch this fill up.</span>';
+
+    toggle(document.getElementById("t-shield"), shield.enabled);
+    toggle(document.getElementById("t-https"), shield.https_only);
+  }
+
+  document.getElementById("t-shield").addEventListener("click", function () {
+    if (!snapshot) return;
+    window.__PRISM__.invoke("shield.configure", { enabled: !snapshot.shield.enabled })
+      .then(function (next) { snapshot = next; render(); refreshTotals(next); })
+      .catch(function (error) { alert(error.message); });
+  });
+  document.getElementById("t-https").addEventListener("click", function () {
+    if (!snapshot) return;
+    window.__PRISM__.invoke("shield.configure", { https_only: !snapshot.shield.https_only })
+      .then(function (next) { snapshot = next; render(); refreshTotals(next); })
+      .catch(function (error) { alert(error.message); });
+  });
+
+  function refreshTotals(next) {
+    // Keep the chrome chip in sync after a toggle.
+    if (next && next.shield) window.__PRISM__.invoke("state.sync", {}).then(render);
+  }
+
+  function load() {
+    window.__PRISM__.invoke("state.sync", {}).then(function (next) {
+      snapshot = next;
+      render();
+    }).catch(function () { /* preview: sample view stays as rendered */ });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

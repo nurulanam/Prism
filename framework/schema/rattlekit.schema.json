@@ -1,0 +1,148 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/RONNCC/rattlekit/master/schema/rattlekit.schema.json",
+  "title": "rattlekit.json",
+  "description": "RattleKit 0.0.1 app configuration. Strict JSON: unknown fields are rejected. The example in DESIGN.md validates against this schema.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Optional self-reference to this schema.",
+      "type": "string"
+    },
+    "productName": {
+      "description": "Product name. Defaults to \"RattleKit App\".",
+      "type": "string"
+    },
+    "version": {
+      "description": "App version. Defaults to \"0.0.0\".",
+      "type": "string"
+    },
+    "identifier": {
+      "description": "Reverse-DNS app identifier, e.g. com.example.myapp. Required.",
+      "type": "string"
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "beforeDevCommand": { "type": "string" },
+        "devUrl": { "type": ["string", "null"] },
+        "beforeBuildCommand": { "type": "string" },
+        "frontendDist": {
+          "description": "Directory holding the frontend assets served over the custom protocol.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "windows": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/window" }
+        },
+        "security": { "$ref": "#/definitions/security" }
+      },
+      "additionalProperties": false
+    },
+    "bundle": {
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" },
+        "targets": { "type": "string" },
+        "icon": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["identifier"],
+  "additionalProperties": false,
+  "definitions": {
+    "capability": {
+      "description": "An inline capability, the same shape as a capability file.",
+      "type": "object",
+      "properties": {
+        "identifier": { "type": "string" },
+        "description": { "type": "string" },
+        "windows": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "permissions": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["identifier", "windows"],
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "Window label. Default \"main\".",
+          "type": "string"
+        },
+        "title": { "type": "string" },
+        "width": {
+          "description": "Width in logical pixels. Default 800.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "description": "Height in logical pixels. Default 600.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "resizable": {
+          "description": "Default true.",
+          "type": "boolean"
+        },
+        "minWidth": {
+          "description": "Minimum inner width in logical pixels, with minHeight.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "minHeight": {
+          "description": "Minimum inner height in logical pixels, with minWidth.",
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "url": {
+          "description": "Page this window loads: a path relative to frontendDist, or an absolute URL on an allowed origin (the dev server). Omit to load the app's own URL.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "csp": {
+          "description": "Content-Security-Policy for the webview. null means the builtin strict policy.",
+          "type": ["string", "null"]
+        },
+        "capabilities": {
+          "description": "Capabilities: a file reference (a bare name or a path resolves under capabilities/ next to rattlekit.json) or an inline capability object. Empty means no capability is loaded, so every command is denied.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "$ref": "#/definitions/capability" }
+            ]
+          }
+        },
+        "openExternal": {
+          "description": "http(s) origins a navigation may open in the OS browser: a bare origin such as \"https://docs.example.com\", or \"*\" for any http(s) origin. Empty (the default) blocks external navigation.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

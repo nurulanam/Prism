@@ -1,0 +1,127 @@
+/*
+ * RattleKit UI: the shared baseline for app frontends.
+ *
+ * Tokens give every app one spacing, radius, motion and type scale; the few
+ * element rules make an unstyled page (like examples/hello) readable without
+ * imposing a look. An app's own stylesheet layers its design system on top:
+ * override the tokens in :root, then style its own classes.
+ *
+ * This file ships inside the crate (crates/rattlekit/ui) and is copied here
+ * by `scripts/sync-ui.sh` so the repo root and the site have it too.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Type: the OS's own faces first, so an app matches its platform. */
+  --rk-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --rk-font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --rk-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --rk-size-sm: 12px;
+  --rk-size-md: 14px;
+  --rk-size-lg: 16px;
+
+  /* Space: a 4px step scale. */
+  --rk-space-1: 4px;
+  --rk-space-2: 8px;
+  --rk-space-3: 12px;
+  --rk-space-4: 16px;
+  --rk-space-5: 24px;
+  --rk-space-6: 32px;
+
+  /* Shape. */
+  --rk-radius-sm: 6px;
+  --rk-radius-md: 10px;
+  --rk-radius-lg: 14px;
+
+  /* Motion: short and eased out; honor reduced motion below. */
+  --rk-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --rk-fast: 120ms;
+  --rk-med: 200ms;
+
+  /* Color: light default, dark via prefers-color-scheme. Apps override. */
+  --rk-paper: #fbfaf7;
+  --rk-panel: #f2f0ea;
+  --rk-ink: #22201c;
+  --rk-ink-soft: #5c574e;
+  --rk-hair: #e3ded3;
+  --rk-accent: #3f5d6b;
+  --rk-danger: #a63a2b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --rk-paper: #1c1b19;
+    --rk-panel: #262421;
+    --rk-ink: #ece8df;
+    --rk-ink-soft: #b3ada1;
+    --rk-hair: #3a3733;
+    --rk-accent: #8fb3c1;
+    --rk-danger: #e08a7b;
+  }
+}
+
+/* An unstyled page still reads like an app: the platform's font, air. */
+body {
+  margin: 0;
+  padding: var(--rk-space-5);
+  font: var(--rk-size-md) / 1.5 var(--rk-font-sans);
+  color: var(--rk-ink);
+  background: var(--rk-paper);
+}
+
+h1 {
+  margin: 0 0 var(--rk-space-3);
+  font: 600 22px / 1.25 var(--rk-font-serif);
+}
+
+button {
+  padding: var(--rk-space-1) var(--rk-space-3);
+  border: 1px solid var(--rk-ink);
+  border-radius: var(--rk-radius-sm);
+  background: transparent;
+  color: var(--rk-ink);
+  font: var(--rk-size-sm) / 1.4 var(--rk-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background var(--rk-fast) var(--rk-ease),
+    color var(--rk-fast) var(--rk-ease);
+}
+
+button:hover {
+  background: var(--rk-ink);
+  color: var(--rk-paper);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--rk-accent);
+  outline-offset: 2px;
+}
+
+/* Hide visually but keep for screen readers (the examples' .sr-only). */
+.rk-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

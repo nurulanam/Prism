@@ -1,0 +1,202 @@
+/* Prism design system — deep space + spectrum.
+   Brand: a triangular prism refracting one light beam into a spectrum:
+   light weight, facets (modules), transparency. Clean, calm, no clutter. */
+
+:root {
+  --bg: #0b0e1a;
+  --bg-raised: #111726;
+  --bg-hover: #182034;
+  --bg-active: #1e2842;
+  --surface: #121828;
+  --surface-2: #0d1220;
+  --border: #1e2740;
+  --border-strong: #2a3556;
+
+  --text: #e8ecf8;
+  --text-muted: #8a93ac;
+  --text-faint: #5a6478;
+
+  --accent: #7c5cff;
+  --accent-soft: rgba(124, 92, 255, 0.16);
+  --cyan: #33d6e8;
+  --amber: #ffb347;
+  --green: #3fd68f;
+  --red: #ff6b7a;
+
+  --spectrum: linear-gradient(100deg, #7c5cff 0%, #33d6e8 48%, #ffb347 100%);
+
+  --radius-s: 7px;
+  --radius: 10px;
+  --radius-l: 14px;
+
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Ubuntu", "Noto Sans",
+    "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f6fb;
+    --bg-raised: #ffffff;
+    --bg-hover: #e9edf6;
+    --bg-active: #dfe5f2;
+    --surface: #ffffff;
+    --surface-2: #f4f6fb;
+    --border: #dfe4ef;
+    --border-strong: #c9d1e3;
+    --text: #1a2133;
+    --text-muted: #5d6880;
+    --text-faint: #8a93ac;
+    --accent-soft: rgba(124, 92, 255, 0.12);
+    --shadow: 0 8px 28px rgba(26, 33, 51, 0.12);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  border-radius: var(--radius-s);
+  padding: 7px 12px;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+button:hover { background: var(--bg-hover); }
+button:active { background: var(--bg-active); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: 8px 12px;
+}
+input:focus { border-color: var(--accent); outline: none; }
+
+.muted { color: var(--text-muted); }
+.faint { color: var(--text-faint); }
+.mono { font-family: var(--mono); font-size: 12px; }
+
+/* Spectrum accents: the prism mark, section rules, active states. */
+.spectrum-text {
+  background: var(--spectrum);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.spectrum-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--spectrum);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  padding: 18px;
+}
+
+.row { display: flex; align-items: center; gap: 10px; }
+.spacer { flex: 1; }
+
+/* Buttons */
+.primary {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.primary:hover { background: #8d70ff; }
+.danger { color: var(--red); }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.chip.ok { color: var(--green); background: rgba(63, 214, 143, 0.12); }
+.chip.warn { color: var(--amber); background: rgba(255, 179, 71, 0.12); }
+.chip.bad { color: var(--red); background: rgba(255, 107, 122, 0.12); }
+
+/* Page scaffolding for prism:// pages */
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+}
+.page h1 { font-size: 22px; font-weight: 700; margin: 6px 0 4px; }
+.page h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 32px 0 10px;
+}
+.page .spectrum-bar { width: 44px; margin-top: 2px; }
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border);
+}
+.setting:last-child { border-bottom: none; }
+.setting .what { flex: 1; min-width: 0; }
+.setting .what b { font-weight: 600; display: block; }
+.setting .what span { color: var(--text-muted); font-size: 12.5px; }
+
+/* Toggle switch */
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--bg-active);
+  border: 1px solid var(--border-strong);
+  transition: background 140ms ease;
+  flex: none;
+}
+.toggle::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 140ms ease, background 140ms ease;
+}
+.toggle.on { background: var(--accent); border-color: var(--accent); }
+.toggle.on::after { transform: translateX(18px); background: #fff; }
+
+/* The prism mark */
+.prism-mark { display: inline-block; }

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Prism mark: a triangular prism refracting one beam into a spectrum.
+       Deep-space background, spectrum beam in, spectrum fan out. -->
+  <defs>
+    <linearGradient id="spectrum" x1="24" y1="104" x2="104" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7c5cff"/>
+      <stop offset="0.5" stop-color="#33d6e8"/>
+      <stop offset="1" stop-color="#ffb347"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="104" x2="128" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#9fd0ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="#0b0e1a"/>
+  <path d="M64 22L108 100H20L64 22Z" stroke="url(#spectrum)" stroke-width="6" fill="none" stroke-linejoin="round"/>
+  <path d="M6 84H44" stroke="url(#beam)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M104 84L122 64" stroke="#7c5cff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M104 84L124 84" stroke="#33d6e8" stroke-width="4" stroke-linecap="round"/>
+  <path d="M104 84L122 104" stroke="#ffb347" stroke-width="4" stroke-linecap="round"/>
+  <path d="M64 22V100" stroke="url(#spectrum)" stroke-width="2.5" opacity="0.5"/>
+</svg>

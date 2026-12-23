@@ -1,0 +1,11 @@
+[package]
+name = "prism-shield"
+description = "Prism Shield blocking engine: host blocklist, HTTPS-only upgrades, stats"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]

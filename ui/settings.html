@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<!-- Prism settings: Browser Lock (PIN, auto-lock, Settings/Shield Lock),
+     privacy level, about. The Settings Lock gates sensitive changes when
+     enabled: the page asks for the PIN inline and passes it through. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prism Settings</title>
+<link rel="stylesheet" href="prism.css">
+<style>
+  #pin-dialog {
+    display: none;
+    position: fixed; inset: 0; background: rgba(5, 8, 18, 0.7);
+    align-items: center; justify-content: center; z-index: 20;
+  }
+  #pin-dialog .card { width: 300px; text-align: center; }
+  #pin-dialog input { width: 160px; text-align: center; letter-spacing: 8px; font-size: 18px; margin-top: 10px; }
+  #pin-dialog .error { color: var(--red); font-size: 12px; min-height: 16px; margin-top: 8px; }
+  select { width: 130px; }
+  .status { font-size: 12px; margin-left: 10px; }
+  .ok { color: var(--green); } .bad { color: var(--red); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="spectrum-bar"></div>
+  <h1>Settings</h1>
+  <p class="muted">Defaults already serve you. Change only what you need.</p>
+
+  <h2>Browser Lock</h2>
+  <div class="card">
+    <div class="setting">
+      <div class="what"><b>Session PIN</b><span>4–6 digits. Stored only as an Argon2id hash in your OS keyring — never in plaintext, never synced.</span></div>
+      <span class="status" id="pin-state">—</span>
+      <button id="pin-btn">Set PIN</button>
+    </div>
+    <div class="setting">
+      <div class="what"><b>Auto-lock after inactivity</b><span>Locks every Prism window when you step away. Locking your desktop or sleep also locks Prism.</span></div>
+      <select id="autolock" aria-label="Auto-lock after">
+        <option value="0">Off</option>
+        <option value="1">1 min</option>
+        <option value="5">5 min</option>
+        <option value="10">10 min</option>
+        <option value="15">15 min</option>
+        <option value="30">30 min</option>
+      </select>
+    </div>
+    <div class="setting">
+      <div class="what"><b>Settings Lock (Shield Lock)</b><span>Shield and lock settings need your PIN to change. Stops casual weakening of your privacy.</span></div>
+      <button class="toggle" id="t-settings-lock" role="switch" aria-label="Settings Lock"></button>
+    </div>
+    <div class="setting">
+      <div class="what"><b>Wipe session after 20 failed unlocks</b><span>Optional and off by default — it must never surprise-delete work. Wipes open tabs only.</span></div>
+      <button class="toggle" id="t-wipe" role="switch" aria-label="Wipe after 20 failures"></button>
+    </div>
+    <p class="faint" style="font-size: 11.5px; margin: 12px 0 0;">
+      Honest limits: Browser Lock protects the session, not the disk — someone
+      with root or physical access can still read it. If you forget the PIN,
+      master-password and system-password fallbacks are the recovery path.
+    </p>
+  </div>
+
+  <h2>Privacy</h2>
+  <div class="card">
+    <div class="setting">
+      <div class="what"><b>Prism Shield</b><span>Blocking on by default. Manage lists and see the proof on the dashboard.</span></div>
+      <button id="shield-link" class="primary" style="font-size: 12.5px;">Open Shield</button>
+    </div>
+    <div class="setting">
+      <div class="what"><b>Telemetry & account</b><span>None. No account, no sync server, no analytics — data stays in your profile directory.</span></div>
+      <span class="chip ok">always off</span>
+    </div>
+  </div>
+
+  <h2>About</h2>
+  <div class="card" style="font-size: 12.5px;">
+    <div class="row"><b style="font-size: 15px;" class="spectrum-text">Prism</b>&nbsp;<span class="faint">0.1.0 — Phase 0</span></div>
+    <p class="muted" style="margin: 8px 0 0;">
+      Built on RattleKit + the OS webview (WebKitGTK). No bundled engine, no
+      telemetry, no account. Engine patches, UI, Shield rules and build
+      scripts are open source.
+    </p>
+  </div>
+</div>
+
+<div id="pin-dialog" role="dialog" aria-modal="true" aria-label="Set your PIN">
+  <div class="card">
+    <b id="pin-title">Set your session PIN</b>
+    <p class="muted" style="font-size: 12px; margin: 6px 0 0;">4–6 digits. If you forget it, recovery needs master-password or system-auth fallback — keep it memorable.</p>
+    <input id="pin-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="&bull;&bull;&bull;&bull;">
+    <div class="error" id="pin-error"></div>
+    <div class="row" style="justify-content: center;">
+      <button id="pin-cancel">Cancel</button>
+      <button id="pin-save" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="prism-bridge.js"></script>
+<script>
+(function () {
+  var snapshot = null;
+  var pendingToggle = null; // which setting the PIN dialog authenticates
+
+  function toggle(node, on) { node.classList.toggle("on", !!on); }
+
+  function render() {
+    if (!snapshot || !snapshot.lock) return;
+    var lock = snapshot.lock;
+    var pinState = document.getElementById("pin-state");
+    pinState.textContent = lock.pin_set ? "set" : "not set";
+    pinState.className = lock.pin_set ? "status ok" : "status bad";
+    document.getElementById("pin-btn").textContent = lock.pin_set ? "Change PIN" : "Set PIN";
+    document.getElementById("autolock").value = String(
+      (lock.autolock && lock.autolock.minutes) || 0
+    );
+    toggle(document.getElementById("t-settings-lock"), lock.settings_lock);
+    toggle(document.getElementById("t-wipe"), lock.autolock && lock.autolock.wipe_on_repeated_failure);
+  }
+
+  // Sensitive toggles route through the PIN dialog when Settings Lock is on.
+  function guarded(apply) {
+    if (snapshot && snapshot.lock && snapshot.lock.settings_lock && snapshot.lock.pin_set) {
+      pendingToggle = apply;
+      openDialog("Confirm with your PIN");
+    } else {
+      apply(null);
+    }
+  }
+
+  document.getElementById("t-settings-lock").addEventListener("click", function () {
+    var turningOn = !(snapshot && snapshot.lock && snapshot.lock.settings_lock);
+    guarded(function (pin) {
+      window.__PRISM__.invoke("lock.configure", { settings_lock: turningOn, pin: pin })
+        .then(function (next) { snapshot = next; render(); })
+        .catch(function (error) { alert(error.message); });
+    });
+  });
+  document.getElementById("t-wipe").addEventListener("click", function () {
+    var turningOn = !(snapshot && snapshot.lock && snapshot.lock.autolock && snapshot.lock.autolock.wipe_on_repeated_failure);
+    guarded(function (pin) {
+      window.__PRISM__.invoke("lock.configure", { wipe_on_repeated_failure: turningOn, pin: pin })
+        .then(function (next) { snapshot = next; render(); })
+        .catch(function (error) { alert(error.message); });
+    });
+  });
+  document.getElementById("autolock").addEventListener("change", function () {
+    var minutes = parseInt(this.value, 10);
+    guarded(function (pin) {
+      window.__PRISM__.invoke("lock.configure", { minutes: minutes, pin: pin })
+        .then(function (next) { snapshot = next; render(); })
+        .catch(function (error) { alert(error.message); });
+    });
+  });
+  document.getElementById("shield-link").addEventListener("click", function () {
+    window.__PRISM__.invoke("ui.open-page", { page: "shield" });
+  });
+
+  // ---- PIN dialog (set / change) ---------------------------------------
+  var dialog = document.getElementById("pin-dialog");
+  function openDialog(title) {
+    document.getElementById("pin-title").textContent = title;
+    document.getElementById("pin-input").value = "";
+    document.getElementById("pin-error").textContent = "";
+    dialog.style.display = "flex";
+    document.getElementById("pin-input").focus();
+  }
+  function closeDialog() { dialog.style.display = "none"; }
+
+  document.getElementById("pin-btn").addEventListener("click", function () {
+    openDialog(snapshot && snapshot.lock && snapshot.lock.pin_set ? "Change your PIN" : "Set your session PIN");
+  });
+  document.getElementById("pin-cancel").addEventListener("click", closeDialog);
+  document.getElementById("pin-save").addEventListener("click", function () {
+    var pin = document.getElementById("pin-input").value.trim();
+    if (!/^\d{4,6}$/.test(pin)) {
+      document.getElementById("pin-error").textContent = "4–6 digits.";
+      return;
+    }
+    var changing = snapshot && snapshot.lock && snapshot.lock.pin_set;
+    var cmd = changing ? "lock.set-pin" : "lock.set-pin";
+    var payload = changing ? { pin: pin } : { pin: pin };
+    if (pendingToggle) {
+      // This dialog was opened to authenticate a guarded setting change.
+      var apply = pendingToggle;
+      pendingToggle = null;
+      closeDialog();
+      apply(pin);
+      return;
+    }
+    window.__PRISM__.invoke(cmd, payload)
+      .then(function (next) { snapshot = next; render(); closeDialog(); })
+      .catch(function (error) {
+        document.getElementById("pin-error").textContent = error.message;
+      });
+  });
+  document.getElementById("pin-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("pin-save").click();
+    if (e.key === "Escape") closeDialog();
+  });
+
+  window.__PRISM__.invoke("state.sync", {}).then(function (next) {
+    snapshot = next;
+    render();
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+prism-browser (0.1.0) unstable; urgency=medium
+
+  * Phase 0 foundation: Rust host on RattleKit + WebKitGTK (OS webview).
+  * Built-in Browser Lock: one-keystroke session lock (Ctrl+Shift+L),
+    auto-lock on idle/sleep, PIN unlock with Argon2id + OS keyring,
+    Settings (Shield) Lock for sensitive settings.
+  * Prism Shield: navigation-level tracker/ad blocking with live
+    dashboard, HTTPS-Only mode, block-before-load.
+  * Tab strip with restore, pinned tabs, groups; prism:// pages (new tab,
+    shield, settings, lock) served locally with per-webview tokens.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000

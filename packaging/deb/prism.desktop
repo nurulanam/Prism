@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Prism
+GenericName=Web Browser
+Comment=One browser. Infinite shapes. Maximum security.
+Exec=/opt/prism-browser/prism %U
+Icon=prism-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml_xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=prism
+Actions=new-private-window;
+
+[Desktop Action new-private-window]
+Name=New window
+Exec=/opt/prism-browser/prism

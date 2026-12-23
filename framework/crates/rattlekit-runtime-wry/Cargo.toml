@@ -1,0 +1,42 @@
+[package]
+name = "rattlekit-runtime-wry"
+description = "wry/tao webview runtime for RattleKit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+rattlekit-runtime = { path = "../rattlekit-runtime" }
+wry = "0.55"
+tao = "0.35"
+thiserror = "2"
+
+# The macOS app/Edit menu (Cmd+C/V/A/Z/Q in inputs). tao 0.35 carries no menu
+# API, so the menu is built on AppKit directly, on macOS only.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = [
+    "NSApplication",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "std",
+] }
+objc2-foundation = { version = "0.3", features = ["NSString", "std"] }
+
+# Opens external links without a shell. On Windows its ShellExecute path is
+# opt-in: the default launchers there are PowerShell/Explorer, never cmd.
+[dependencies.open]
+version = "5"
+
+[target.'cfg(windows)'.dependencies.open]
+version = "5"
+features = ["shellexecute-on-windows"]
+
+# Prism patch 0001: direct GTK/WebKit access so the runtime can repack,
+# show/hide, close and steer webviews. Same versions wry uses, so the crate
+# instances unify with wry's own handles.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18" }
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }

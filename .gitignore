@@ -1,0 +1,9 @@
+/target
+host/target
+*.deb
+*.rpm
+*.AppImage
+AppDir/
+node_modules/
+.DS_Store
+*.tmp
