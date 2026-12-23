@@ -88,12 +88,16 @@ pub fn dispatch(
         }
         "nav.back" => {
             let webview = webview_for(state, payload)?;
-            handle.webview_back(webview)?;
+            handle
+                .webview_back(webview)
+                .map_err(|error| error.to_string())?;
             Ok(state::snapshot(state))
         }
         "nav.forward" => {
             let webview = webview_for(state, payload)?;
-            handle.webview_forward(webview)?;
+            handle
+                .webview_forward(webview)
+                .map_err(|error| error.to_string())?;
             Ok(state::snapshot(state))
         }
         "nav.reload" => {
@@ -109,7 +113,9 @@ pub fn dispatch(
                 .and_then(Value::as_f64)
                 .unwrap_or(1.0)
                 .clamp(0.25, 4.0);
-            handle.set_webview_zoom(webview, level)?;
+            handle
+                .set_webview_zoom(webview, level)
+                .map_err(|error| error.to_string())?;
             Ok(state::snapshot(state))
         }
 
@@ -222,9 +228,10 @@ pub fn dispatch(
     }
 }
 
-/// The dispatcher as a closure for the page-bridge workers.
+/// The dispatcher as a closure for the page-bridge workers. Takes the
+/// `Arc<AppHandle>` (`AppHandle` is not `Clone`).
 pub fn dispatcher(
-    handle: AppHandle,
+    handle: Arc<AppHandle>,
 ) -> Arc<dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync> {
     Arc::new(move |cmd, payload| {
         let state = state::global();
@@ -243,7 +250,9 @@ fn browser_init(state: &Arc<PrismState>, handle: &AppHandle) -> Result<(), Strin
     }
     let chrome = state.views.lock().unwrap().chrome.ok_or("no chrome webview")?;
     // The chrome strip: fixed 88 logical px, everything below is content.
-    handle.set_webview_packing(chrome, false, Some(88))?;
+    handle
+        .set_webview_packing(chrome, false, Some(88))
+        .map_err(|error| error.to_string())?;
 
     let already_restored = !state.views.lock().unwrap().tabs.is_empty();
     if !already_restored {
@@ -295,7 +304,9 @@ fn nav_url(
         .get(&id)
         .copied()
         .ok_or("no webview for tab")?;
-    handle.navigate_webview(webview, &final_url)?;
+    handle
+        .navigate_webview(webview, &final_url)
+        .map_err(|error| error.to_string())?;
     state.model.lock().unwrap().commit_url(id, final_url);
     state::emit_tabs();
     Ok(())

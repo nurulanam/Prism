@@ -12,7 +12,7 @@ use prism_lock::{
 };
 use prism_shield::{Blocklist, Decision, ShieldStats};
 use prism_tabs::TabModel;
-use rattlekit::AppHandle;
+use rattlekit::{AppHandle, Manager};
 use rattlekit_runtime::WebviewId;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -22,7 +22,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub static STATE: OnceLock<Arc<PrismState>> = OnceLock::new();
-static APP: OnceLock<AppHandle> = OnceLock::new();
+// `AppHandle` is not `Clone`; the cheap cloneable handle is the `Manager`,
+// which resolves to an `Arc<AppHandle>` (registered before setup hooks run).
+static MANAGER: OnceLock<Manager> = OnceLock::new();
 
 /// Sentinel tab id for the lock overlay (never part of the tab model).
 pub const LOCK_TAB: u64 = u64::MAX;
@@ -145,19 +147,20 @@ pub fn global() -> &'static Arc<PrismState> {
 }
 
 /// The app handle, installed by the setup hook before the loop starts.
-pub fn app_handle() -> Option<AppHandle> {
-    APP.get().cloned()
+pub fn app_handle() -> Option<Arc<AppHandle>> {
+    MANAGER.get().map(|manager| manager.state::<AppHandle>())
 }
 
 /// Called from the setup hook: stores the handle and starts the system
 /// observers (autolock idle timer, sleep/suspend signal).
-pub fn install_app_handle(handle: &AppHandle) {
-    let _ = APP.set(handle.clone());
+pub fn install_app_handle(manager: &Manager) {
+    let _ = MANAGER.set(manager.clone());
     // The prism:// page bridge: workers answer page invokes off the UI
     // thread, sharing the chrome's command dispatcher.
-    bridge::start_workers(handle.clone(), crate::commands::dispatcher(handle.clone()));
-    lockui::start_autolock_thread(handle.clone());
-    lockui::start_login1_thread(handle.clone());
+    let handle = manager.state::<AppHandle>();
+    bridge::start_workers(Arc::clone(&handle), crate::commands::dispatcher(handle));
+    lockui::start_autolock_thread(manager.clone());
+    lockui::start_login1_thread(manager.clone());
 }
 
 /// Exit hook: persist the session so restore is instant and lossless.
@@ -250,7 +253,9 @@ pub fn create_tab_webview(
         visible: false,
         ..Default::default()
     };
-    let id = handle.create_content_webview("main", attrs)?;
+    let id = handle
+        .create_content_webview("main", attrs)
+        .map_err(|error| error.to_string())?;
     *slot.lock().unwrap() = Some(id);
     state.views.lock().unwrap().tabs.insert(tab_id, id);
     Ok(id)
@@ -274,7 +279,9 @@ pub fn ensure_lock_webview(state: &PrismState, handle: &AppHandle) -> Result<Web
         visible: false,
         ..Default::default()
     };
-    let id = handle.create_content_webview("main", attrs)?;
+    let id = handle
+        .create_content_webview("main", attrs)
+        .map_err(|error| error.to_string())?;
     *slot.lock().unwrap() = Some(id);
     state.views.lock().unwrap().lock = Some(id);
     Ok(id)

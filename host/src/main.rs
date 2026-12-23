@@ -22,9 +22,9 @@ fn main() -> rattlekit::Result<()> {
 
     Builder::new()
         .manage(state)
-        .invoke_handler(generate_handler![commands::prism_invoke])
-        .on_setup(|handle, _manager| {
-            state::install_app_handle(handle);
+        .invoke_handler(generate_handler![prism_invoke])
+        .on_setup(|_handle, manager| {
+            state::install_app_handle(manager);
         })
         .on_close_requested(|_label| {
             // Closing the window ends the session lock with it; the session

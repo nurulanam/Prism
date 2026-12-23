@@ -105,11 +105,12 @@ impl CredentialHash {
     pub fn new(secret: &str) -> Result<Self, HashError> {
         let mut salt_bytes = [0u8; 16];
         rand::thread_rng().fill_bytes(&mut salt_bytes);
-        let salt = SaltString::encode_b64(&salt_bytes).map_err(HashError::Salt)?;
+        let salt = SaltString::encode_b64(&salt_bytes)
+            .map_err(|error| HashError::Salt(error.to_string()))?;
         let argon = Argon2::default();
         let phc = argon
             .hash_password(secret.as_bytes(), &salt)
-            .map_err(HashError::Hash)?
+            .map_err(|error| HashError::Hash(error.to_string()))?
             .to_string();
         Ok(Self { phc })
     }
@@ -211,10 +212,19 @@ impl RateLimiter {
 }
 
 /// The lock state machine the host drives. Pure transitions, no I/O.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LockStateMachine {
     state: LockState,
     reason: Option<LockReason>,
+}
+
+impl Default for LockStateMachine {
+    fn default() -> Self {
+        Self {
+            state: LockState::Unlocked,
+            reason: None,
+        }
+    }
 }
 
 impl LockStateMachine {

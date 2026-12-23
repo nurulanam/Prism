@@ -19,7 +19,7 @@ use crate::state::{self, PrismState};
 use prism_lock::{
     CredentialHash, FailureOutcome, LockReason, LockState, UnlockMethod, validate_pin,
 };
-use rattlekit::AppHandle;
+use rattlekit::{AppHandle, Manager};
 use rattlekit_runtime::WebviewId;
 use serde_json::json;
 use std::sync::Arc;
@@ -51,14 +51,18 @@ pub fn engage(state: &PrismState, handle: &AppHandle, reason: LockReason) -> Res
 
     // The lock overlay: created once, full-window, above everything.
     let overlay = state::ensure_lock_webview(state, handle)?;
-    handle.set_webview_visible(overlay, true)?;
-    handle.evaluate_script(
-        overlay,
-        &format!(
-            "window.__PRISM__ && window.__PRISM__.onLock && window.__PRISM__.onLock({})",
-            serde_json::to_string(&reason).unwrap_or_default()
-        ),
-    )?;
+    handle
+        .set_webview_visible(overlay, true)
+        .map_err(|error| error.to_string())?;
+    handle
+        .evaluate_script(
+            overlay,
+            &format!(
+                "window.__PRISM__ && window.__PRISM__.onLock && window.__PRISM__.onLock({})",
+                serde_json::to_string(&reason).unwrap_or_default()
+            ),
+        )
+        .map_err(|error| error.to_string())?;
 
     // Blank the window title: Alt-Tab and taskbar previews learn nothing.
     let _ = handle.set_title("main", "Prism");
@@ -212,13 +216,15 @@ pub fn clear_pin(state: &Arc<PrismState>, current: &str) -> Result<(), String> {
 }
 
 /// Idle auto-lock: polls the desktop session's idle time every 10 s against
-/// the configured threshold (default 15 min, spec §7.7).
-pub fn start_autolock_thread(handle: AppHandle) {
+/// the configured threshold (default 15 min, spec §7.7). Holds the cheap
+/// `Manager` clone and resolves the `AppHandle` when it needs one.
+pub fn start_autolock_thread(manager: Manager) {
     std::thread::Builder::new()
         .name("prism-autolock".into())
         .spawn(move || loop {
             std::thread::sleep(Duration::from_secs(10));
             let state = state::global();
+            let handle = manager.state::<AppHandle>();
             let (locked, threshold) = {
                 let lock = state.lock.lock().unwrap();
                 let settings = state.settings.lock().unwrap();
@@ -242,7 +248,7 @@ pub fn start_autolock_thread(handle: AppHandle) {
 /// Locks on suspend/shutdown via `org.freedesktop.login1` `PrepareForSleep`.
 /// Locking the desktop also locks Prism — and Prism never depends on the
 /// desktop lock being enabled.
-pub fn start_login1_thread(handle: AppHandle) {
+pub fn start_login1_thread(manager: Manager) {
     std::thread::Builder::new()
         .name("prism-login1".into())
         .spawn(move || {
@@ -262,6 +268,7 @@ pub fn start_login1_thread(handle: AppHandle) {
                 return;
             };
             for signal in signals {
+                let Ok(signal) = signal else { continue };
                 // args: (b start) — going to sleep. Any parse trouble locks
                 // anyway: the safe side of a failed parse is "locked".
                 let going_to_sleep = signal
@@ -270,6 +277,7 @@ pub fn start_login1_thread(handle: AppHandle) {
                     .map(|(start)| start)
                     .unwrap_or(true);
                 if going_to_sleep {
+                    let handle = manager.state::<AppHandle>();
                     let _ = engage(state::global(), &handle, LockReason::Sleep);
                 }
             }

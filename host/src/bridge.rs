@@ -28,18 +28,20 @@ pub struct Job {
     pub authorized: bool,
 }
 
-static QUEUE: OnceLock<Sender<Job>> = OnceLock::new();
+static QUEUE: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
 
 /// Starts the page-bridge workers. `dispatch` is the host command dispatcher
-/// shared with the chrome's `prism_invoke` command.
+/// shared with the chrome's `prism_invoke` command. `handle` is the app's
+/// `AppHandle` (`Manager::state::<AppHandle>()`): an `Arc`, since
+/// `AppHandle` itself is not `Clone`.
 pub fn start_workers(
-    handle: rattlekit::AppHandle,
+    handle: Arc<rattlekit::AppHandle>,
     dispatch: Arc<
         dyn Fn(&str, Value) -> Result<Value, String> + Send + Sync,
     >,
 ) {
     let (tx, rx) = mpsc::channel::<Job>();
-    let _ = QUEUE.set(tx);
+    let _ = QUEUE.set(Mutex::new(tx));
     for _ in 0..2 {
         let rx = rx.clone();
         let handle = handle.clone();
@@ -113,7 +115,11 @@ pub fn ipc_handler_for(
             authorized,
         };
         if let Some(tx) = QUEUE.get() {
-            let _ = tx.send(job);
+            // A poisoned lock means a worker panicked mid-send; dropping the
+            // request beats poisoning the page's promise forever.
+            if let Ok(tx) = tx.lock() {
+                let _ = tx.send(job);
+            }
         } else {
             // Workers not started yet: never leave a page hanging silently.
             let _ = emit_to_frontend(
