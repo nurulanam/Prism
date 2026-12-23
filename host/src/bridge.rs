@@ -87,7 +87,6 @@ pub fn start_workers(
                         job.invoke_id, ok, payload
                     );
                     let _ = handle.evaluate_script(webview, &js);
-                }
             })
             .expect("spawn page-bridge worker");
     }
