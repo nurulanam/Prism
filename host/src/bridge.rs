@@ -42,14 +42,21 @@ pub fn start_workers(
 ) {
     let (tx, rx) = mpsc::channel::<Job>();
     let _ = QUEUE.set(Mutex::new(tx));
+    // `Receiver` is not `Clone`; the workers share it behind a mutex. The
+    // worker holding the lock blocks in `recv` until a job arrives, then
+    // releases, so jobs interleave between the two workers.
+    let rx = Arc::new(Mutex::new(rx));
     for _ in 0..2 {
-        let rx = rx.clone();
-        let handle = handle.clone();
+        let rx = Arc::clone(&rx);
+        let handle = Arc::clone(&handle);
         let dispatch = Arc::clone(&dispatch);
         std::thread::Builder::new()
             .name("prism-page-bridge".into())
-            .spawn(move || {
-                for job in rx.iter() {
+            .spawn(move || loop {
+                let job = match rx.lock().unwrap().recv() {
+                    Ok(job) => job,
+                    Err(_) => break, // all senders dropped: app shutting down
+                };
                     let Some(webview) = *job.webview.lock().unwrap() else {
                         continue;
                     };

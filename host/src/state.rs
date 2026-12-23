@@ -401,7 +401,9 @@ pub fn show_tab(state: &PrismState, handle: &AppHandle, tab_id: u64) -> Result<(
         .get(&tab_id)
         .copied()
         .ok_or("no webview for tab")?;
-    handle.set_webview_visible(next, true)?;
+    handle
+        .set_webview_visible(next, true)
+        .map_err(|error| error.to_string())?;
     views.showing = Some(tab_id);
     let _ = handle.focus("main");
     Ok(())

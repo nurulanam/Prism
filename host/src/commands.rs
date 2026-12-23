@@ -87,14 +87,14 @@ pub fn dispatch(
             Ok(state::snapshot(state))
         }
         "nav.back" => {
-            let webview = webview_for(state, payload)?;
+            let webview = webview_for(state, &payload)?;
             handle
                 .webview_back(webview)
                 .map_err(|error| error.to_string())?;
             Ok(state::snapshot(state))
         }
         "nav.forward" => {
-            let webview = webview_for(state, payload)?;
+            let webview = webview_for(state, &payload)?;
             handle
                 .webview_forward(webview)
                 .map_err(|error| error.to_string())?;
@@ -107,7 +107,7 @@ pub fn dispatch(
             Ok(state::snapshot(state))
         }
         "zoom.set" => {
-            let webview = webview_for(state, payload)?;
+            let webview = webview_for(state, &payload)?;
             let level = payload
                 .get("level")
                 .and_then(Value::as_f64)
@@ -387,7 +387,7 @@ fn webview_for(state: &Arc<PrismState>, payload: &Value) -> Result<rattlekit_run
         .tabs
         .get(&tab)
         .copied()
-        .ok_or("no webview for tab")
+        .ok_or_else(|| "no webview for tab".to_string())
 }
 
 fn current_url(state: &Arc<PrismState>, tab_id: Option<u64>) -> Result<String, String> {
@@ -399,7 +399,7 @@ fn current_url(state: &Arc<PrismState>, tab_id: Option<u64>) -> Result<String, S
         .unwrap()
         .tab(id)
         .map(|t| t.url.clone())
-        .ok_or("no tab")
+        .ok_or_else(|| "no tab".to_string())
 }
 
 // AutoLockPolicy is re-exported in the signature surface for documentation.

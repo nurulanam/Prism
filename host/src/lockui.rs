@@ -268,7 +268,6 @@ pub fn start_login1_thread(manager: Manager) {
                 return;
             };
             for signal in signals {
-                let Ok(signal) = signal else { continue };
                 // args: (b start) — going to sleep. Any parse trouble locks
                 // anyway: the safe side of a failed parse is "locked".
                 let going_to_sleep = signal
