@@ -1,3 +1,19 @@
+prism-browser (0.1.2) unstable; urgency=high
+
+  * Fix the blank window at its root: the chrome webview was created with
+    the patch-0001 attribute defaults (invisible, packed small) because it
+    used ..Default::default() — those defaults are for content webviews a
+    browser creates hidden and shows itself. The app shell now renders
+    immediately (framework patch 0003).
+  * Fix the chrome boot script never running under the default CSP
+    (script-src 'self' blocks inline scripts): moved the 257-line boot
+    script to ui/prism-chrome.js, loaded as an external file.
+  * 0.1.1's AppArmor removal and GPU workarounds stand; the profile was a
+    real hazard but the invisible-shell bug is what blanked the window on
+    every machine.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.1) unstable; urgency=high
 
   * Fix the blank-window launch: stop shipping the hand-written AppArmor

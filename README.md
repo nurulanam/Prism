@@ -78,7 +78,7 @@ sudo apt install ./prism-browser_0.1.0_amd64.deb
 
 ## Troubleshooting
 
-**Blank window?** Prism 0.1.1 already ships WebKitGTK's rendering workarounds
+**Blank window?** 0.1.2 fixed the root cause (the app-shell webview was created hidden, so nothing ever rendered — see `docs/DECISIONS.md` D-007). 0.1.1+ also ships WebKitGTK's rendering workarounds
 (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`
 unless you set them yourself; `WEBKIT_DISABLE_COMPOSITING_MODE=0` opts back
 into GPU rendering). If 0.1.0 stays blank after upgrading, also unload the

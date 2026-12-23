@@ -22,11 +22,12 @@ sudo apt install ./prism-browser_<version>_amd64.deb
 
 ## Troubleshooting
 
-- **Blank window?** This release ships WebKitGTK's rendering workarounds by
-  default. If 0.1.0 stayed blank, remove the profile 0.1.0 installed:
+- **Blank window (0.1.0/0.1.1)?** 0.1.2 fixes the root cause (the app-shell
+  webview could never become visible). If 0.1.0 stayed blank, also remove
+  the profile 0.1.0 installed:
   `sudo rm -f /etc/apparmor.d/opt.prism-browser.prism && sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism`
 - **Diagnostics:** run `prism` from a terminal; look for `[prism]` lines.
-- Package name: `prism-browser` (was `prism-host`); the command is `prism`.
+- Package name: `prism-browser` (was `prism-host` in 0.1.0); the command is `prism`.
 
 ## Honest limits (Phase 0)
 
