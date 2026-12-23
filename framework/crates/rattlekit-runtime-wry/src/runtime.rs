@@ -1344,6 +1344,7 @@ fn webview_widget(
     webview: u32,
     state: &MainState,
 ) -> Result<(gtk::Box, gtk::Widget), RuntimeError> {
+    use gtk::prelude::ContainerExt;
     use tao::platform::unix::WindowExtUnix;
 
     let (index, window_state) = state
@@ -1430,7 +1431,7 @@ fn close_webview(_webview: u32, _state: &mut MainState) -> Result<(), RuntimeErr
 #[cfg(target_os = "linux")]
 fn webview_back(webview: u32, state: &MainState) -> Result<(), RuntimeError> {
     use gtk::glib::Cast;
-    use webkit2gtk::prelude::WebViewExt;
+    use webkit2gtk::WebViewExt;
 
     let (_, widget) = webview_widget(webview, state)?;
     let webkit = widget
@@ -1449,7 +1450,7 @@ fn webview_back(_webview: u32, _state: &MainState) -> Result<(), RuntimeError> {
 #[cfg(target_os = "linux")]
 fn webview_forward(webview: u32, state: &MainState) -> Result<(), RuntimeError> {
     use gtk::glib::Cast;
-    use webkit2gtk::prelude::WebViewExt;
+    use webkit2gtk::WebViewExt;
 
     let (_, widget) = webview_widget(webview, state)?;
     let webkit = widget
@@ -1468,7 +1469,7 @@ fn webview_forward(_webview: u32, _state: &MainState) -> Result<(), RuntimeError
 #[cfg(target_os = "linux")]
 fn set_webview_zoom(webview: u32, zoom: f64, state: &MainState) -> Result<(), RuntimeError> {
     use gtk::glib::Cast;
-    use webkit2gtk::prelude::WebViewExt;
+    use webkit2gtk::WebViewExt;
 
     let (_, widget) = webview_widget(webview, state)?;
     let webkit = widget
