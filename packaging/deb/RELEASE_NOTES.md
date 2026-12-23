@@ -35,6 +35,17 @@ sudo apt install ./prism-browser_<version>_amd64.deb
 - PIN is the only unlock method so far; master password / system auth arrive in Phase 1
 - Single profile, single window; shortcuts work when the chrome strip has focus
 
+## Uninstall
+
+```bash
+sudo apt purge -y prism-browser   # 0.1.0 was packaged as `prism-host`
+sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || true
+rm -rf ~/.local/share/com.prism.Browser ~/.cache/com.prism.Browser   # optional
+```
+
+**Upgrading from 0.1.0:** purge it first — 0.1.1 owns the same paths, so
+installing over it fails with a dpkg file conflict.
+
 ## Build from source
 
 Needs `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, then `cargo build --release -p prism-host`.

@@ -93,6 +93,34 @@ sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || t
 printed with a `[prism]` prefix; `prism --version` prints the version. Include
 that output in a bug report.
 
+## Uninstall
+
+```bash
+sudo apt purge -y prism-host     # 0.1.0's package name (0.1.1+ ships as `prism-browser`)
+```
+
+0.1.0 also shipped an AppArmor profile; make sure it is unloaded and gone
+(0.1.1+ ships no profile at all):
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || true
+```
+
+Optional — remove profile data and cache (the purge above already removes
+the binary, launcher and desktop file):
+
+```bash
+rm -rf ~/.local/share/com.prism.Browser ~/.cache/com.prism.Browser
+```
+
+The Browser Lock PIN hash lives in your system keyring (Secret Service). To
+remove it too, open "Passwords and Keys" (seahorse), search for
+`com.prism.Browser` and delete the entry.
+
+**Upgrading from 0.1.0:** purge it first (`sudo apt purge -y prism-host`) —
+0.1.1 owns the same paths (`/opt/prism-browser/prism`, the desktop file), so
+installing over 0.1.0 fails with a dpkg file conflict.
+
 ## Build & run (a Linux desktop with WebKitGTK)
 
 ```bash
