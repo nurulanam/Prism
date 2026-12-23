@@ -1801,7 +1801,7 @@ fn build_webview<'a>(
         // repack the just-created webview (the last child) per attributes so
         // a chrome strip keeps its fixed height while content fills the rest.
         {
-            use gtk::prelude::{BoxExt, WidgetExt};
+            use gtk::prelude::{BoxExt, ContainerExt, WidgetExt};
             let mut children: Vec<gtk::Widget> = Vec::new();
             vbox.foreach(|child| children.push(child.clone()));
             if let Some(widget) = children.last() {
