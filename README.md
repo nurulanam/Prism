@@ -59,7 +59,7 @@ product thinking; `docs/DECISIONS.md` records the pivot and what it changes.
 | `ui/` | The chrome and the prism:// pages — also the design preview |
 | `framework/` | Vendored RattleKit @ `8445ec0` (Apache-2.0) |
 | `framework/patches/` | The patch series Prism adds to RattleKit (verified in CI) |
-| `packaging/` | `.deb` (cargo-deb) + AppImage; `.desktop`, AppArmor profile |
+| `packaging/` | `.deb` (cargo-deb) + AppImage; `.desktop`, launcher, icon |
 | `scripts/vendor-check.sh` | Proves upstream + patches reproduce `framework/` |
 | `brand/` | Logo + mark concept |
 | `docs/` | Spec, architecture, Browser Lock spec, decision log |
@@ -75,6 +75,23 @@ product thinking; `docs/DECISIONS.md` records the pivot and what it changes.
 ```bash
 sudo apt install ./prism-browser_0.1.0_amd64.deb
 ```
+
+## Troubleshooting
+
+**Blank window?** Prism 0.1.1 already ships WebKitGTK's rendering workarounds
+(`WEBKIT_DISABLE_DMABUF_RENDERER=1`, `WEBKIT_DISABLE_COMPOSITING_MODE=1`
+unless you set them yourself; `WEBKIT_DISABLE_COMPOSITING_MODE=0` opts back
+into GPU rendering). If 0.1.0 stays blank after upgrading, also unload the
+AppArmor profile 0.1.0 shipped (0.1.1 no longer installs one):
+
+```bash
+sudo rm -f /etc/apparmor.d/opt.prism-browser.prism
+sudo apparmor_parser -R /etc/apparmor.d/opt.prism-browser.prism 2>/dev/null || true
+```
+
+**Diagnostics:** run `prism` from a terminal — startup and page-load lines are
+printed with a `[prism]` prefix; `prism --version` prints the version. Include
+that output in a bug report.
 
 ## Build & run (a Linux desktop with WebKitGTK)
 

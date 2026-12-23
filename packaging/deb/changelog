@@ -1,3 +1,18 @@
+prism-browser (0.1.1) unstable; urgency=high
+
+  * Fix the blank-window launch: stop shipping the hand-written AppArmor
+    profile. It had no exec rules for WebKitGTK's child processes
+    (WebKitWebProcess, WebKitNetworkProcess, bubblewrap), so once AppArmor
+    loaded it the webview could not render. Prism now runs unconfined.
+  * Default WEBKIT_DISABLE_DMABUF_RENDERER=1 and
+    WEBKIT_DISABLE_COMPOSITING_MODE=1 (a user-set value wins) against
+    WebKitGTK's blank-window GPU bug on some drivers and VMs.
+  * Diagnostics: startup and page-load lines on stderr ([prism] prefix),
+    `prism --version` flag, `prism` command on PATH, hicolor SVG icon.
+  * Package renamed prism-browser (was prism-host); binary path unchanged.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.0) unstable; urgency=medium
 
   * Phase 0 foundation: Rust host on RattleKit + WebKitGTK (OS webview).

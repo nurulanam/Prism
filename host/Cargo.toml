@@ -20,12 +20,14 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 getrandom = "0.3"
 
 [package.metadata.deb]
+name = "prism-browser"
 maintainer = "Prism Authors <prism@prismbrowser.org>"
 depends = "$auto"
 assets = [
     ["target/release/prism-host", "opt/prism-browser/prism", "755"],
+    ["../packaging/deb/prism-launcher", "usr/bin/prism", "755"],
     ["../packaging/deb/prism.desktop", "usr/share/applications/prism.desktop", "644"],
-    ["../packaging/deb/prism.AppArmor", "etc/apparmor.d/opt.prism-browser.prism", "644"],
+    ["../brand/logo.svg", "usr/share/icons/hicolor/scalable/apps/prism-browser.svg", "644"],
 ]
 changelog = "../packaging/deb/changelog"
 extended-description = """\

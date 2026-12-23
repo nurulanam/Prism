@@ -18,7 +18,34 @@ use rattlekit::{generate_context, generate_handler, Builder, Manager};
 use crate::state::PrismState;
 
 fn main() -> rattlekit::Result<()> {
+    // WebKitGTK renders a *blank window* on some GPU stacks (DMABUF renderer
+    // and accelerated-compositing bugs; common in VMs and on NVIDIA, and the
+    // Ubuntu 22.04 2.40 series predates the DMABUF escape hatch). Ship the
+    // standard workarounds; a value the user set wins, so
+    // WEBKIT_DISABLE_COMPOSITING_MODE=0 opts back into GPU rendering.
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    }
+
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("prism {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    // Diagnostics land on stderr ([prism] prefix): visible in a terminal and
+    // under the desktop session journal when launched from the menu.
+    eprintln!(
+        "[prism] {} starting (DISPLAY={:?} WAYLAND_DISPLAY={:?})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::var("DISPLAY").unwrap_or_default(),
+        std::env::var("WAYLAND_DISPLAY").unwrap_or_default(),
+    );
+
     let state = PrismState::init();
+    eprintln!("[prism] state ready");
 
     Builder::new()
         .manage(state)

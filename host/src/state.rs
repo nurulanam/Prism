@@ -352,8 +352,10 @@ fn on_page_load(tab_id: u64, event: rattlekit_runtime::PageLoadEvent) {
         json!({ "id": tab_id, "url": url, "started": event.started }),
     );
     if event.started {
+        eprintln!("[prism] tab {tab_id} load started: {url}");
         return;
     }
+    eprintln!("[prism] tab {tab_id} loaded: {url}");
     // Finished: ask the page for its title through the token-checked bridge.
     let webview = state.views.lock().unwrap().tabs.get(&tab_id).copied();
     if let (Some(handle), Some(webview)) = (app_handle(), webview) {

@@ -63,3 +63,27 @@ settings, lock) call host commands through a per-webview random token the
 prism:// protocol handler injects; responses evaluate only while the
 webview is still on prism://. This keeps the RattleKit capability model
 (chrome = capability file) and adds a second lock on every page surface.
+
+## D-005 — no AppArmor profile in the .deb (0.1.1)
+
+**Date:** 2026-12-23 · **Status:** accepted (supersedes the 0.1.0 profile)
+0.1.0 shipped a hand-written profile for `/opt/prism-browser/prism`. WebKitGTK
+is a multi-process web engine: it execs `WebKitWebProcess`,
+`WebKitNetworkProcess` and bubblewrap-sandboxed children, and the profile had
+no exec rules for any of them. AppArmor's dpkg trigger loads profiles at
+install time, so on AppArmor systems the packaged browser was silently
+confined into a blank window — maximum-security theater that broke the app.
+A profile we cannot test per release is worse than none; Prism now ships
+unconfined (the norm for distro-packaged browsers without a maintained
+profile). Revisit in Phase 2 with WebKit's documented abstractions, tested
+on real installs before shipping.
+
+## D-006 — WebKitGTK rendering workarounds ship as defaults
+
+**Date:** 2026-12-23 · **Status:** accepted
+WebKitGTK still has the blank-window GPU bug class (DMABUF renderer /
+accelerated compositing; VMs, NVIDIA, and the Ubuntu 22.04 2.40 series). The
+host sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` and
+`WEBKIT_DISABLE_COMPOSITING_MODE=1` before GTK init unless the user already
+set them (`=0` opts back into GPU rendering). Correctness beats compositing
+performance for 0.1.x; the escape hatch keeps it user-controllable.
