@@ -1,3 +1,14 @@
+prism-browser (0.1.4) unstable; urgency=medium
+
+  * Visible diagnostics: every failed command now shows an in-window toast
+    ("[prism] nav.url: no tab" style) in addition to the console line, the
+    invoke timeout drops to 8 s so hangs surface fast, and boot shows the
+    bridge status on screen ("bridge: connected" / "bridge: MOCK — no host
+    bridge found"). A dead-looking window now says what is wrong without
+    developer tools.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.3) unstable; urgency=high
 
   * Fix "UI renders but nothing responds": the chrome invoked dispatcher

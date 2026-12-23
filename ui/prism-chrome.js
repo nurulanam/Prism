@@ -11,13 +11,18 @@
     // dispatcher key ("browser.init") as the command name fails with
     // "unknown command" on every call (D-008).
     if (REAL) {
-      var call = window.rattlekit.invoke("prism_invoke", {
-        cmd: cmd,
-        payload: payload === undefined ? null : payload,
+      var call = window.rattlekit.invoke(
+        "prism_invoke",
+        { cmd: cmd, payload: payload === undefined ? null : payload },
+        { timeoutMs: 8000 }
+      );
+      // Failures are visible IN the UI (a dead click must never be silent)
+      // and on the console; the rejection still reaches the caller.
+      call["catch"](function (error) {
+        var msg = (error && error.error) || String(error);
+        console.error("prism: " + cmd + " failed:", error);
+        toast("\u26a0 " + cmd + ": " + msg);
       });
-      // Host errors must never vanish: log, then keep the rejection so a
-      // caller's own .catch still runs.
-      call["catch"](function (error) { console.error("prism: " + cmd + " failed:", error); });
       return call;
     }
     return mockInvoke(cmd, payload);
@@ -36,12 +41,12 @@
   var el = function (id) { return document.getElementById(id); };
   var tabsEl = el("tabs"), omnibox = el("omnibox"), preview = el("preview-content");
 
-  function toast(message) {
+  function toast(message, ms) {
     var t = el("toast");
     t.textContent = message;
     t.style.display = "block";
     clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.style.display = "none"; }, 2600);
+    toast._t = setTimeout(function () { t.style.display = "none"; }, ms || 2600);
   }
 
   function renderTabs() {
@@ -195,6 +200,15 @@
   }
 
   // ---- boot -------------------------------------------------------------
+  // Bridge status is shown ON SCREEN: a dead-looking window must say whether
+  // it is mocking (no host bridge) or connected, and boot failures surface
+  // as toasts via the invoke wrapper above.
+  if (REAL) {
+    toast("[prism] bridge: connected");
+  } else {
+    toast("[prism] bridge: MOCK \u2014 no host bridge found", 6000);
+    console.error("prism: no window.rattlekit bridge \u2014 running in mock mode");
+  }
   invoke("state.sync", {}).then(applySnapshot).catch(function (error) {
     console.error("prism: state.sync failed:", error);
   });
