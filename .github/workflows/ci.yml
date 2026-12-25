@@ -106,7 +106,17 @@ jobs:
         with:
           cache-on-failure: true
       - name: Build prism.exe
-        run: cargo build --release -p prism-host
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release -p prism-host 2>&1 | tee build.log
+
+      - name: Emit compile errors as annotations
+        if: always()
+        shell: bash
+        run: |
+          grep -E '^error(\[|:)' build.log | while IFS= read -r line; do echo "::error::$line"; done
+          grep -E '^\s+-->' build.log | while IFS= read -r line; do echo "::error::$line"; done
       - name: Package the experimental zip
         shell: pwsh
         run: |

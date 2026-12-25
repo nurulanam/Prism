@@ -18,8 +18,7 @@ canonical `prism://localhost` URLs true across the runtime boundary:
   workaround form `http(s)://{scheme}.localhost/...` before load_url
   (wry rewrites only the initial build-time URL); webview_url translates
   back, so the app's origin checks and page-bridge URLs stay canonical.
-  Dev-server and real remote URLs never match the rewrite rules.
---- a/crates/rattlekit-runtime-wry/src/runtime.rs
+  Dev-server and real remote URLs never match the rewrite rules.--- a/crates/rattlekit-runtime-wry/src/runtime.rs
 +++ b/crates/rattlekit-runtime-wry/src/runtime.rs
 @@ -253,6 +253,11 @@
      // Declared before the window so webviews drop first when the window closes.
@@ -66,7 +65,7 @@ canonical `prism://localhost` URLs true across the runtime boundary:
          },
      );
      Ok(())
-@@ -1378,8 +1393,51 @@
+@@ -1378,10 +1393,53 @@
          .map_err(|error| RuntimeError::Webview(error.to_string()))
  }
  
@@ -116,8 +115,11 @@ canonical `prism://localhost` URLs true across the runtime boundary:
 +    #[cfg(not(target_os = "linux"))]
 +    let url = canonical_to_workaround(url);
      wry_webview(webview, state)?
-         .load_url(url)
+-        .load_url(url)
++        .load_url(&url)
          .map_err(|error| RuntimeError::Webview(error.to_string()))
+ }
+ 
 @@ -1389,9 +1447,70 @@
  fn webview_url(webview: u32, state: &MainState) -> Result<String, RuntimeError> {
      wry_webview(webview, state)?

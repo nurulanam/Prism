@@ -1439,7 +1439,7 @@ fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), Ru
     #[cfg(not(target_os = "linux"))]
     let url = canonical_to_workaround(url);
     wry_webview(webview, state)?
-        .load_url(url)
+        .load_url(&url)
         .map_err(|error| RuntimeError::Webview(error.to_string()))
 }
 
