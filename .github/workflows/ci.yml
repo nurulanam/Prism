@@ -115,8 +115,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          grep -E '^error(\[|:)' build.log | while IFS= read -r line; do echo "::error::$line"; done
-          grep -E '^\s+-->' build.log | while IFS= read -r line; do echo "::error::$line"; done
+          grep -E '^error(\[|:)' build.log | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -E '^\s+-->' build.log | while IFS= read -r line; do echo "::error::$line"; done || true
       - name: Package the experimental zip
         shell: pwsh
         run: |
