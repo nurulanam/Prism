@@ -141,3 +141,21 @@ made the error string visible in the field. The capability now grants
 `allow-prism_invoke`. Rule: capability permissions mirror the Rust command
 identifier exactly (underscores included); when adding a command, grep
 `capabilities/` for its literal name.
+
+## D-010 — Windows via WebView2 layout patch, not a fork
+
+**Date:** 2026-12-23 · **Status:** accepted (experimental)
+Windows support is one framework patch (0004), the same shape as the Linux
+browser patches: WebView2 has no GtkBox packing and no custom schemes, so
+the runtime now records per-webview packing and lays webviews out with
+`set_bounds` (chrome strip stacks from the top, content fills the rest,
+re-applied on resize), applies `visible` at creation off-Linux, and
+translates canonical `{scheme}://localhost` URLs to/from wry's
+`http(s)://{scheme}.localhost` workaround form on navigate/url-query (wry
+rewrites only the initial build URL; the app-facing checks stay canonical).
+Trust surface unchanged: `app_origins()` already returns the Windows form,
+page tokens ride init scripts on any platform, and the request handler sees
+reverted canonical URIs. Host: %APPDATA% profile dir, keyring
+windows-native feature, D-Bus auto-lock threads gated to Linux. The exe is
+published as an explicit `experimental` zip until it has survived real
+installs.

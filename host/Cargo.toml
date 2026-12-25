@@ -15,7 +15,7 @@ prism-tabs = { path = "../crates/prism-tabs" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 argon2 = { version = "0.5", features = ["std"] }
-keyring = { version = "3", default-features = false, features = ["sync-secret-service"] }
+keyring = { version = "3", default-features = false, features = ["sync-secret-service", "windows-native"] }
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 getrandom = "0.3"
 

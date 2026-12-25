@@ -1,3 +1,17 @@
+
+prism-browser (0.1.6) unstable; urgency=medium
+
+  * Experimental Windows build: prism-host now compiles and runs on
+    Windows (WebView2). Framework patch 0004 lays webviews out by hand
+    (chrome strip + content) and translates the canonical prism:// URLs
+    to WebView2's http://<scheme>.localhost form at navigation; creation
+    applies visibility off-Linux too. Host: %APPDATA% profile dir,
+    Windows Credential Manager for the PIN hash, D-Bus auto-lock threads
+    gated to Linux (manual Browser Lock works everywhere).
+  * Linux unchanged: same .deb, same WebKitGTK paths.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 23 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.5) unstable; urgency=high
 
   * Fix "command not found" for every chrome command: the capability file

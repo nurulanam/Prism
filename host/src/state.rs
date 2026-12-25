@@ -97,6 +97,14 @@ impl PrismState {
         // but we need it now for settings/session. Mirror its layout:
         // $XDG_DATA_HOME/<identifier> (default ~/.local/share/...).
         let identifier = "com.prism.Browser";
+        // Linux/BSD: $XDG_DATA_HOME/<identifier> (default ~/.local/share/...).
+        // Windows: %APPDATA%\<identifier> (roaming, like other apps).
+        #[cfg(target_os = "windows")]
+        let data_dir = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .map(|base| base.join(identifier))
+            .unwrap_or_else(|| PathBuf::from("C:/ProgramData/prism"));
+        #[cfg(not(target_os = "windows"))]
         let data_dir = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
@@ -159,8 +167,14 @@ pub fn install_app_handle(manager: &Manager) {
     // thread, sharing the chrome's command dispatcher.
     let handle = manager.state::<AppHandle>();
     bridge::start_workers(Arc::clone(&handle), crate::commands::dispatcher(handle));
-    lockui::start_autolock_thread(manager.clone());
-    lockui::start_login1_thread(manager.clone());
+    // Idle and sleep observation ride D-Bus (Mutter IdleMonitor, logind
+    // PrepareForSleep) — Linux only. Windows 0.1.x has no auto-lock; manual
+    // Browser Lock (Ctrl+Shift+L) works everywhere.
+    #[cfg(target_os = "linux")]
+    {
+        lockui::start_autolock_thread(manager.clone());
+        lockui::start_login1_thread(manager.clone());
+    }
 }
 
 /// Exit hook: persist the session so restore is instant and lossless.

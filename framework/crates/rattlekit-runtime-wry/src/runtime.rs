@@ -253,6 +253,11 @@ struct WindowState {
     // Declared before the window so webviews drop first when the window closes.
     webviews: Vec<(u32, WebView)>,
     window: Window,
+    /// Prism 0004: the packing (`expand`, `height_request`) recorded per
+    /// webview. Linux repacks a GtkBox child; Windows has no GtkBox and
+    /// lays every webview out by hand from this table (see
+    /// [`relayout_windows`]).
+    packings: HashMap<u32, (bool, Option<i32>)>,
 }
 
 thread_local! {
@@ -886,6 +891,15 @@ fn run_loop(
                 exit |= apply_command(command, target)
             }
             Event::WindowEvent {
+                event: WindowEvent::Resized(_),
+                window_id: _,
+                ..
+            } => {
+                // Prism 0004: Windows lays webviews out by hand, so a resize
+                // must re-apply every packing (Linux: the GtkBox does it).
+                MAIN.with(|main| relayout_windows(&main.borrow()));
+            }
+            Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 window_id,
                 ..
@@ -1278,7 +1292,7 @@ fn apply_command(command: RuntimeCommand, target: &EventLoopWindowTarget<Runtime
             reply,
         } => {
             let result = MAIN.with(|main| {
-                set_webview_packing(webview, expand, height_request, &main.borrow())
+                set_webview_packing(webview, expand, height_request, &mut main.borrow_mut())
             });
             let _ = reply.send(result);
         }
@@ -1309,6 +1323,7 @@ fn create_window(
             label: attrs.label,
             webviews: Vec::new(),
             window,
+            packings: HashMap::new(),
         },
     );
     Ok(())
@@ -1378,8 +1393,47 @@ fn set_webview_visible(webview: u32, visible: bool, state: &MainState) -> Result
         .map_err(|error| RuntimeError::Webview(error.to_string()))
 }
 
+/// Prism 0004: lay out every webview of every window from its recorded
+/// packing: fixed-height webviews stack from the top (the chrome strip),
+/// expanding webviews share what remains below them. Logical pixels, so
+/// wry scales by the window DPI. Linux needs nothing: the GtkBox does it.
+#[cfg(not(target_os = "linux"))]
+fn relayout_windows(state: &MainState) {
+    use wry::dpi::{LogicalPosition, LogicalSize};
+    for ws in state.windows.values() {
+        let size = ws.window.inner_size().to_logical(ws.window.scale_factor());
+        let mut used: f64 = 0.0;
+        let mut expands: Vec<&WebView> = Vec::new();
+        for (id, webview) in &ws.webviews {
+            match ws.packings.get(id) {
+                Some((false, Some(height))) => {
+                    let _ = webview.set_bounds(wry::Rect {
+                        position: LogicalPosition::new(0.0, used).into(),
+                        size: LogicalSize::new(size.width, *height as f64).into(),
+                    });
+                    used += *height as f64;
+                }
+                _ => expands.push(webview),
+            }
+        }
+        let rest = (size.height - used).max(0.0);
+        for webview in expands {
+            let _ = webview.set_bounds(wry::Rect {
+                position: LogicalPosition::new(0.0, used).into(),
+                size: LogicalSize::new(size.width, rest).into(),
+            });
+        }
+    }
+}
+
 /// Loads `url` in a webview, keeping its session history.
 fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), RuntimeError> {
+    // Prism 0004: WebView2 has no custom schemes; wry registers each custom
+    // protocol as `http(s)://{scheme}.localhost` and rewrites the INITIAL
+    // url at build time, but not runtime loads. Translate the canonical
+    // form before loading so `prism://` navigations work on Windows.
+    #[cfg(not(target_os = "linux"))]
+    let url = canonical_to_workaround(url);
     wry_webview(webview, state)?
         .load_url(url)
         .map_err(|error| RuntimeError::Webview(error.to_string()))
@@ -1389,7 +1443,68 @@ fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), Ru
 fn webview_url(webview: u32, state: &MainState) -> Result<String, RuntimeError> {
     wry_webview(webview, state)?
         .url()
+        .map(|url| {
+            // Prism 0004: report the canonical form the app knows (see
+            // `navigate_webview`), so its origin checks stay scheme-true.
+            #[cfg(not(target_os = "linux"))]
+            let url = workaround_to_canonical(&url);
+            url
+        })
         .map_err(|error| RuntimeError::Webview(error.to_string()))
+}
+
+/// Prism 0004: `{scheme}://localhost/path` for a custom scheme becomes
+/// `http://{scheme}.localhost/path` on WebView2 (no custom schemes there;
+/// wry uses `http` unless the app opted into the https scheme). Real
+/// remote URLs (`https://example.com`) and the dev server
+/// (`http://localhost:5173`) never match and pass through untouched.
+#[cfg(not(target_os = "linux"))]
+fn canonical_to_workaround(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let custom = !matches!(scheme, "http" | "https" | "file" | "ftp" | "ws" | "wss");
+    let rest = match rest.strip_prefix("localhost") {
+        Some(tail) if tail.is_empty() || tail.starts_with('/') => tail,
+        _ => return url.to_string(),
+    };
+    if !custom {
+        return url.to_string();
+    }
+    format!("http://{scheme}.localhost{rest}")
+}
+
+/// Prism 0004: the inverse of [`canonical_to_workaround`] — WebView2
+/// reports pages as `http(s)://{scheme}.localhost/...`; translate back to
+/// `{scheme}://localhost/...` so the app's origin checks stay scheme-true.
+/// A plain `localhost` host (the dev server) has no dot before the path
+/// and is left alone.
+#[cfg(not(target_os = "linux"))]
+fn workaround_to_canonical(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    if !matches!(scheme, "http" | "https") {
+        return url.to_string();
+    }
+    let (host, tail) = match rest.split_once('/') {
+        Some((host, path)) => (host, Some(path)),
+        None => (rest, None),
+    };
+    let Some(sub) = host.strip_suffix(".localhost") else {
+        return url.to_string();
+    };
+    if sub.is_empty()
+        || !sub
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '+' || c == '.' || c == '-')
+    {
+        return url.to_string();
+    }
+    match tail {
+        Some(path) => format!("{sub}://localhost/{path}"),
+        None => format!("{sub}://localhost"),
+    }
 }
 
 /// Closes a webview: drops the wry handle (which detaches the widget) and
@@ -1503,16 +1618,25 @@ fn set_webview_packing(
     Ok(())
 }
 
+/// Prism 0004: Windows has no GtkBox — record the packing and lay the
+/// window's webviews out by hand: fixed heights stack from the top (the
+/// chrome strip), expanding webviews share the rest below (see
+/// [`relayout_windows`]).
 #[cfg(not(target_os = "linux"))]
 fn set_webview_packing(
-    _webview: u32,
-    _expand: bool,
-    _height_request: Option<i32>,
-    _state: &MainState,
+    webview: u32,
+    expand: bool,
+    height_request: Option<i32>,
+    state: &mut MainState,
 ) -> Result<(), RuntimeError> {
-    Err(RuntimeError::Webview(
-        "set_webview_packing is Linux-only".into(),
-    ))
+    for ws in state.windows.values_mut() {
+        if ws.webviews.iter().any(|(id, _)| *id == webview) {
+            ws.packings.insert(webview, (expand, height_request));
+            break;
+        }
+    }
+    relayout_windows(state);
+    Ok(())
 }
 
 fn create_webview(
@@ -1593,6 +1717,21 @@ fn create_webview(
         visible,
     )?;
     webviews.push((id, webview));
+    // Prism 0004: remember the packing, then apply what Linux did inside
+    // `build_webview` on platforms without a GtkBox: `visible` (the Linux
+    // path sets it on the GtkBox widget) and the layout itself.
+    if let Some(ws) = state.windows.get_mut(&window) {
+        ws.packings.insert(id, (expand, height_request));
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = wry_webview(id, state).and_then(|webview| {
+            webview
+                .set_visible(visible)
+                .map_err(|error| RuntimeError::Webview(error.to_string()))
+        });
+        relayout_windows(state);
+    }
     Ok(())
 }
 
