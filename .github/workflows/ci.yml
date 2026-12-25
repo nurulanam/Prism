@@ -93,12 +93,55 @@ jobs:
           name: prism-browser-deb
           path: prism-browser_*_amd64.deb
 
+  windows-build:
+    # Windows is EXPERIMENTAL in 0.1.x: WebView2 layout + URL translation
+    # ship via framework patch 0004, but auto-lock (D-Bus) and the .deb
+    # tooling are Linux-only. The exe is published as an experimental zip.
+    name: Build (Windows, WebView2) — experimental
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Build prism.exe
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release -p prism-host 2>&1 | tee build.log
+
+      - name: Emit compile errors as annotations
+        if: always()
+        shell: bash
+        run: |
+          grep -E '^error(\[|:)' build.log | while IFS= read -r line; do echo "::error::$line"; done || true
+          grep -E '^\s+-->' build.log | while IFS= read -r line; do echo "::error::$line"; done || true
+      - name: Package the experimental zip
+        shell: pwsh
+        run: |
+          $version = $null
+          foreach ($line in Get-Content Cargo.toml) {
+            if ($line -match '^\s*version\s*=\s*"([^"]+)"') { $version = $Matches[1]; break }
+          }
+          if (-not $version) { throw "version not found in Cargo.toml" }
+          Write-Host "Prism version: $version"
+          # The crate is prism-host, so the binary is prism-host.exe.
+          Copy-Item target/release/prism-host.exe "prism_${version}_windows_x64.exe"
+          Compress-Archive -Path "prism_${version}_windows_x64.exe" -DestinationPath "prism_${version}_windows_x64_experimental.zip" -Force
+          Get-ChildItem *.zip, *.exe | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-windows-exe
+          path: prism_*_windows_x64_experimental.zip
+
   release:
-    # Publishes the .deb to the GitHub Release: a permanent download link
-    # (CI artifacts expire after 90 days). Runs only on pushes to main.
-    name: Publish release (.deb)
+    # Publishes the .deb (and the experimental Windows zip) to the GitHub
+    # Release: a permanent download link (CI artifacts expire after 90
+    # days). Runs only on pushes to main.
+    name: Publish release (.deb + windows zip)
     runs-on: ubuntu-24.04
-    needs: package
+    needs: [package, windows-build]
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
@@ -109,6 +152,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: prism-browser-deb
+
+      - name: Download the experimental Windows zip
+        uses: actions/download-artifact@v4
+        with:
+          name: prism-windows-exe
 
       - name: Attach to the release for this version
         env:
@@ -124,4 +172,9 @@ jobs:
               --title "Prism $VERSION — Phase 0" \
               --notes-file packaging/deb/RELEASE_NOTES.md
           fi
-          gh release upload "$TAG" "$DEB" --repo "$GITHUB_REPOSITORY" --clobber
+          ZIP=$(ls prism-*_windows_x64_experimental.zip 2>/dev/null | head -1) || true
+          if [ -n "$ZIP" ]; then
+            gh release upload "$TAG" "$DEB" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release upload "$TAG" "$DEB" --repo "$GITHUB_REPOSITORY" --clobber
+          fi

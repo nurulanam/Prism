@@ -98,6 +98,20 @@ terminal: every command failure now prints `[prism] command <name> failed:
 printed with a `[prism]` prefix; `prism --version` prints the version. Include
 that output in a bug report.
 
+## Windows (experimental)
+
+0.1.6 ships the first Windows build (`prism_<version>_windows_x64_experimental.zip`
+on the [Releases](https://github.com/nurulanam/Prism/releases) page — needs the
+WebView2 runtime that ships with Windows 10/11). Framework patch 0004 brings
+the chrome-strip + content layout to WebView2 and translates the canonical
+`prism://` URLs to WebView2's `http://<scheme>.localhost` form.
+
+**Works:** the chrome, tabs, navigation, search, Shield, manual Browser Lock
+(`Ctrl+Shift+L`), PIN via Windows Credential Manager. **Not yet:** auto-lock on
+idle/sleep (D-Bus is Linux-only), the .deb packaging, and long-term polish —
+expect rough edges; please report what breaks with the `[prism]` terminal
+output.
+
 ## Uninstall
 
 ```bash
