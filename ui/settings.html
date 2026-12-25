@@ -60,6 +60,22 @@
     </p>
   </div>
 
+  <h2>Search</h2>
+  <div class="card">
+    <div class="setting">
+      <div class="what"><b>Default search engine</b><span>What bare words in the address bar search with. You can also pick an engine per search from the new-tab page.</span></div>
+      <select id="search-engine" aria-label="Default search engine">
+        <option value="duckduckgo">DuckDuckGo</option>
+        <option value="google">Google</option>
+        <option value="bing">Bing</option>
+      </select>
+    </div>
+    <p class="faint" style="font-size: 11.5px; margin: 12px 0 0;">
+      DuckDuckGo stays the default: it does not profile your searches. The
+      others are here because search is personal.
+    </p>
+  </div>
+
   <h2>Privacy</h2>
   <div class="card">
     <div class="setting">
@@ -74,7 +90,7 @@
 
   <h2>About</h2>
   <div class="card" style="font-size: 12.5px;">
-    <div class="row"><b style="font-size: 15px;" class="spectrum-text">Prism</b>&nbsp;<span class="faint">0.1.0 — Phase 0</span></div>
+    <div class="row"><b style="font-size: 15px;" class="spectrum-text">Prism</b>&nbsp;<span class="faint">0.1.7 — Phase 0</span></div>
     <p class="muted" style="margin: 8px 0 0;">
       Built on RattleKit + the OS webview (WebKitGTK). No bundled engine, no
       telemetry, no account. Engine patches, UI, Shield rules and build
@@ -116,6 +132,11 @@
     );
     toggle(document.getElementById("t-settings-lock"), lock.settings_lock);
     toggle(document.getElementById("t-wipe"), lock.autolock && lock.autolock.wipe_on_repeated_failure);
+    // The stored value is a URL prefix; map it back to the engine key.
+    var url = (snapshot.search || "").toLowerCase();
+    var engine = url.indexOf("google.com") >= 0 ? "google"
+      : url.indexOf("bing.com") >= 0 ? "bing" : "duckduckgo";
+    document.getElementById("search-engine").value = engine;
   }
 
   // Sensitive toggles route through the PIN dialog when Settings Lock is on.
@@ -151,6 +172,11 @@
         .then(function (next) { snapshot = next; render(); })
         .catch(function (error) { alert(error.message); });
     });
+  });
+  document.getElementById("search-engine").addEventListener("change", function () {
+    window.__PRISM__.invoke("settings.search-engine", { engine: this.value })
+      .then(function (next) { snapshot = next; render(); })
+      .catch(function (error) { alert(error.message); });
   });
   document.getElementById("shield-link").addEventListener("click", function () {
     window.__PRISM__.invoke("ui.open-page", { page: "shield" });

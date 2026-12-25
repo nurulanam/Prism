@@ -1,3 +1,18 @@
+prism-browser (0.1.7) unstable; urgency=medium
+
+  * Windows: release builds are GUI-subsystem binaries — no terminal window
+    next to the browser anymore. All diagnostics (startup, page loads,
+    command failures, panics with backtraces, runtime exit errors) now also
+    land in prism.log inside the profile dir (%APPDATA%\com.prism.Browser),
+    so a crash or a dead UI always leaves a trace a report can attach.
+  * Search: pick Google, Bing or DuckDuckGo per search from the new-tab
+    page (engine chips), and set the default engine for the address bar in
+    Settings > Search (DuckDuckGo stays the default).
+  * New-tab page: hero search with engine chips, live clock and Shield
+    widgets (blocked count refreshes), refreshed speed dial.
+
+ -- Prism Authors <prism@prismbrowser.org>  Wed, 25 Dec 2026 00:00:00 +0000
+
 
 prism-browser (0.1.6) unstable; urgency=medium
 
