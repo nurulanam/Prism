@@ -108,9 +108,11 @@ the chrome-strip + content layout to WebView2 and translates the canonical
 
 **Works:** the chrome, tabs, navigation, search, Shield, manual Browser Lock
 (`Ctrl+Shift+L`), PIN via Windows Credential Manager. **Not yet:** auto-lock on
-idle/sleep (D-Bus is Linux-only), the .deb packaging, and long-term polish —
-expect rough edges; please report what breaks with the `[prism]` terminal
-output.
+idle/sleep (D-Bus is Linux-only) and an installer — expect rough edges.
+
+**Reporting a Windows problem:** release builds have no console window; every
+diagnostic (including panics with backtraces) lands in
+`%APPDATA%\com.prism.Browser\prism.log` — attach it to the report.
 
 ## Uninstall
 

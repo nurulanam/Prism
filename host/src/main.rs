@@ -4,8 +4,16 @@
 //! Prism — one browser, infinite shapes, maximum security.
 //!
 //! A RattleKit host: the OS webview renders the chrome (`ui/index.html`,
-//! embedded) and one content webview per tab (WebKitGTK). The Browser Lock
-//! and Prism Shield are part of this host, not extensions.
+//! embedded) and one content webview per tab. The Browser Lock and Prism
+//! Shield are part of this host, not extensions.
+//!
+//! Windows release builds are GUI-subsystem binaries (no console), so every
+//! diagnostic also lands in `prism.log` inside the profile dir — the one
+//! place a report can come from when nothing is on screen.
+
+// The console window is only wanted while debugging: a release build must
+// not open a terminal next to the browser (Windows-only attribute).
+#![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
 mod bridge;
 mod commands;
@@ -35,19 +43,40 @@ fn main() -> rattlekit::Result<()> {
         return Ok(());
     }
 
-    // Diagnostics land on stderr ([prism] prefix): visible in a terminal and
-    // under the desktop session journal when launched from the menu.
-    eprintln!(
-        "[prism] {} starting (DISPLAY={:?} WAYLAND_DISPLAY={:?})",
+    // Every panic is recorded before the process dies (the workspace builds
+    // with panic=abort): the "opens and vanishes" class of bug must leave a
+    // trace, because the console is gone exactly when it is needed.
+    std::panic::set_hook(Box::new(|info| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("<unnamed>").to_string();
+        let what = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| (*s).to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "non-string panic payload".into());
+        let at = info
+            .location()
+            .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+            .unwrap_or_else(|| "<unknown>".into());
+        state::diag(&format!("PANIC in thread {name} at {at}: {what}"));
+        state::diag(&format!(
+            "backtrace:\n{}",
+            std::backtrace::Backtrace::force_capture()
+        ));
+    }));
+
+    state::diag(&format!(
+        "{} starting (DISPLAY={:?} WAYLAND_DISPLAY={:?})",
         env!("CARGO_PKG_VERSION"),
         std::env::var("DISPLAY").unwrap_or_default(),
         std::env::var("WAYLAND_DISPLAY").unwrap_or_default(),
-    );
+    ));
 
     let state = PrismState::init();
-    eprintln!("[prism] state ready");
+    state::diag("state ready");
 
-    Builder::new()
+    let result = Builder::new()
         .manage(state)
         .invoke_handler(generate_handler![prism_invoke])
         .on_setup(|_handle, manager| {
@@ -62,7 +91,13 @@ fn main() -> rattlekit::Result<()> {
         .on_exit(|_manager| {
             state::save_session_on_exit();
         })
-        .run(generate_context!())
+        .run(generate_context!());
+    // A GUI-subsystem process has no stderr: a startup failure (a missing
+    // WebView2 runtime, for example) must be in the log, not nowhere.
+    if let Err(error) = &result {
+        state::diag(&format!("runtime exited with an error: {error}"));
+    }
+    result
 }
 
 /// One typed command is the whole chrome surface: `prism_invoke` fans out to
@@ -82,11 +117,11 @@ fn prism_invoke(
         return Err("app not ready".into());
     };
     let state = state.state::<PrismState>();
-    // Surface every dispatch failure on stderr: a silent Err here is a dead
-    // UI with no clue (the page's console is not visible in the field).
+    // Surface every dispatch failure on stderr AND in the log: a silent Err
+    // here is a dead UI with no clue.
     commands::dispatch(&cmd, payload.unwrap_or(serde_json::Value::Null), &state, &handle).map_err(
         |error| {
-            eprintln!("[prism] command {cmd} failed: {error}");
+            state::diag(&format!("command {cmd} failed: {error}"));
             error
         },
     )

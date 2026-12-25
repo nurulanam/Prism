@@ -195,6 +195,27 @@ pub fn dispatch(
         }
         "shield.stats" => Ok(json!({ "stats": state.shield.lock().unwrap().stats })),
 
+        // -- settings (search) ------------------------------------------------
+        // The default omnibox search engine. Not Settings-Lock sensitive: it
+        // is a preference, not a privacy boundary. Keys map to URL prefixes
+        // here so the stored value stays a ready-to-format URL.
+        "settings.search-engine" => {
+            let engine = payload
+                .get("engine")
+                .and_then(Value::as_str)
+                .ok_or("missing engine")?;
+            let mut settings = state.settings.lock().unwrap();
+            settings.search = match engine {
+                "duckduckgo" => "https://duckduckgo.com/?q=",
+                "google" => "https://www.google.com/search?q=",
+                "bing" => "https://www.bing.com/search?q=",
+                other => return Err(format!("unknown search engine {other:?}")),
+            }
+            .to_string();
+            state::save_settings(state);
+            Ok(state::snapshot(state))
+        }
+
         // -- pages --------------------------------------------------------------
         "page.title" => {
             let id = payload.get("id").and_then(Value::as_u64);

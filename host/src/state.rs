@@ -29,6 +29,46 @@ static MANAGER: OnceLock<Manager> = OnceLock::new();
 /// Sentinel tab id for the lock overlay (never part of the tab model).
 pub const LOCK_TAB: u64 = u64::MAX;
 
+/// The profile dir, computed the same way before and after [`PrismState::init`]
+/// (the logger writes to it from `main` before any state exists).
+fn profile_dir() -> PathBuf {
+    let identifier = "com.prism.Browser";
+    // Linux/BSD: $XDG_DATA_HOME/<identifier> (default ~/.local/share/...).
+    // Windows: %APPDATA%\<identifier> (roaming, like other apps).
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .map(|base| base.join(identifier))
+            .unwrap_or_else(|| PathBuf::from("C:/ProgramData/prism"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .map(|base| base.join(identifier))
+            .unwrap_or_else(|| PathBuf::from("/tmp/prism"))
+    }
+}
+
+/// One diagnostic channel, two sinks: stderr (visible from a terminal on
+/// Linux, lost on a Windows GUI binary) and `prism.log` in the profile dir
+/// (always readable afterwards). Windows release builds have no console, so
+/// the file is the only witness when something dies or misbehaves.
+pub fn diag(message: &str) {
+    eprintln!("[prism] {message}");
+    let path = profile_dir().join("prism.log");
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::io::Write;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(file, "[{stamp}] [prism] {message}");
+    }
+}
+
 /// Mutable lock runtime pieces.
 pub struct LockRuntime {
     pub machine: LockStateMachine,
@@ -94,22 +134,9 @@ impl PrismState {
     /// Loads settings, session and blocklist; registers the globals.
     pub fn init() -> Arc<Self> {
         // Data dir from the app identifier; rattlekit creates it on demand,
-        // but we need it now for settings/session. Mirror its layout:
-        // $XDG_DATA_HOME/<identifier> (default ~/.local/share/...).
-        let identifier = "com.prism.Browser";
-        // Linux/BSD: $XDG_DATA_HOME/<identifier> (default ~/.local/share/...).
-        // Windows: %APPDATA%\<identifier> (roaming, like other apps).
-        #[cfg(target_os = "windows")]
-        let data_dir = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .map(|base| base.join(identifier))
-            .unwrap_or_else(|| PathBuf::from("C:/ProgramData/prism"));
-        #[cfg(not(target_os = "windows"))]
-        let data_dir = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-            .map(|base| base.join(identifier))
-            .unwrap_or_else(|| PathBuf::from("/tmp/prism"));
+        // but we need it now for settings/session. Same layout the early
+        // logger uses ([`profile_dir`]).
+        let data_dir = profile_dir();
         let _ = fs::create_dir_all(&data_dir);
 
         let settings: Settings = fs::read_to_string(data_dir.join("settings.json"))
@@ -366,10 +393,10 @@ fn on_page_load(tab_id: u64, event: rattlekit_runtime::PageLoadEvent) {
         json!({ "id": tab_id, "url": url, "started": event.started }),
     );
     if event.started {
-        eprintln!("[prism] tab {tab_id} load started: {url}");
+        diag(&format!("tab {tab_id} load started: {url}"));
         return;
     }
-    eprintln!("[prism] tab {tab_id} loaded: {url}");
+    diag(&format!("tab {tab_id} loaded: {url}"));
     // Finished: ask the page for its title through the token-checked bridge.
     let webview = state.views.lock().unwrap().tabs.get(&tab_id).copied();
     if let (Some(handle), Some(webview)) = (app_handle(), webview) {
@@ -397,6 +424,7 @@ pub fn open_tab(url: &str, after: Option<u64>, show_now: bool) -> Result<u64, St
         model.open(final_url.clone(), after)
     };
     let id = create_tab_webview(&state, &handle, tab_id, &final_url)?;
+    diag(&format!("tab {tab_id} created: {final_url}"));
     if show_now {
         show_tab(&state, &handle, tab_id)?;
     }

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<!-- Prism new tab: speed dial, live Shield note, search. Clean by default
-     — no widgets the user did not ask for (spec §7.4). -->
+<!-- Prism new tab: hero search with per-search engine choice, speed dial,
+     and live widgets (clock, Shield). Everything on it asked for, nothing
+     that is not (spec §7.4). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,21 +9,44 @@
 <link rel="stylesheet" href="prism.css">
 <style>
   body { display: flex; align-items: center; justify-content: center; }
-  .wrap { width: min(560px, 92vw); }
-  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .wrap { width: min(620px, 92vw); }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
   .brand h1 { margin: 0; font-size: 20px; }
   .brand .tag { color: var(--text-muted); font-size: 12.5px; }
+
   #search {
     width: 100%;
-    height: 46px;
+    height: 48px;
     border-radius: 999px;
-    padding: 0 20px;
+    padding: 0 22px;
     font-size: 14.5px;
     background: var(--surface);
     border: 1px solid var(--border);
   }
   #search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .dial { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 26px; }
+
+  .engines { display: flex; gap: 8px; margin: 12px 0 0 6px; align-items: center; }
+  .engines .label { font-size: 11.5px; color: var(--text-muted); margin-right: 2px; }
+  .engine {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; font-size: 12px; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 999px; color: var(--text-muted);
+  }
+  .engine .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .engine:hover { border-color: var(--border-strong); color: var(--text); }
+  .engine.selected { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+
+  .widgets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+  .widget {
+    padding: 14px 16px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius-l);
+  }
+  .widget .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .widget .v { font-size: 19px; font-weight: 600; margin-top: 4px; }
+  .widget .s { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+  .dial { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 18px; }
   .dial button {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
     padding: 16px 8px; background: var(--surface); border: 1px solid var(--border);
@@ -35,7 +59,6 @@
     color: #fff; background: var(--accent);
   }
   .dial .name { font-size: 12px; color: var(--text-muted); }
-  #shield-note { margin-top: 24px; text-align: center; font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -55,50 +78,125 @@
       <div class="tag">One browser. Infinite shapes. Maximum security.</div>
     </div>
   </div>
-  <input id="search" type="text" placeholder="Search with DuckDuckGo or type a URL" aria-label="Search or type a URL">
+
+  <input id="search" type="text" placeholder="Search or type a URL" aria-label="Search or type a URL">
+  <div class="engines" id="engines">
+    <span class="label">search with</span>
+    <button class="engine" data-engine="google"><span class="dot" style="background:#4285f4"></span>Google</button>
+    <button class="engine" data-engine="bing"><span class="dot" style="background:#008373"></span>Bing</button>
+    <button class="engine" data-engine="duckduckgo"><span class="dot" style="background:#de5833"></span>DuckDuckGo</button>
+  </div>
+
+  <div class="widgets">
+    <div class="widget" id="w-clock">
+      <div class="k">Local time</div>
+      <div class="v" id="clock-time">—</div>
+      <div class="s" id="clock-date"></div>
+    </div>
+    <div class="widget" id="w-shield">
+      <div class="k">Prism Shield</div>
+      <div class="v" id="shield-count">—</div>
+      <div class="s" id="shield-note">blocked before they could load</div>
+    </div>
+  </div>
+
   <div class="dial" id="dial"></div>
-  <div id="shield-note" class="muted">Shield is blocking trackers before they load.</div>
 </div>
+
 <script src="prism-bridge.js"></script>
 <script>
 (function () {
+  var ENGINES = {
+    google:     { name: "Google",     url: "https://www.google.com/search?q=" },
+    bing:       { name: "Bing",       url: "https://www.bing.com/search?q=" },
+    duckduckgo: { name: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
+  };
+  var selected = "duckduckgo"; // refined from the host default once it arrives
+
+  // ---- search hero -------------------------------------------------------
+  var box = document.getElementById("search");
+  function searchWith(engine) {
+    var value = box.value.trim();
+    if (!value) return;
+    var url = value.indexOf("://") >= 0 || (value.indexOf(".") >= 0 && value.indexOf(" ") < 0)
+      ? (value.indexOf("://") < 0 ? "https://" + value : value)
+      : ENGINES[engine].url + encodeURIComponent(value);
+    window.__PRISM__.invoke("nav.url", { url: url });
+    box.value = "";
+  }
+  box.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") searchWith(selected);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".engine"), function (chip) {
+    chip.addEventListener("click", function () {
+      selectEngine(chip.getAttribute("data-engine"));
+      if (box.value.trim()) searchWith(selected);
+      else box.focus();
+    });
+  });
+  function selectEngine(engine) {
+    selected = engine;
+    Array.prototype.forEach.call(document.querySelectorAll(".engine"), function (chip) {
+      chip.classList.toggle("selected", chip.getAttribute("data-engine") === engine);
+    });
+  }
+  function defaultEngineOf(url) {
+    url = (url || "").toLowerCase();
+    if (url.indexOf("google.com/search") >= 0) return "google";
+    if (url.indexOf("bing.com/search") >= 0) return "bing";
+    return "duckduckgo";
+  }
+
+  // ---- widgets -----------------------------------------------------------
+  function tickClock() {
+    var now = new Date();
+    document.getElementById("clock-time").textContent =
+      now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("clock-date").textContent =
+      now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
+  }
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  function renderShield(snapshot) {
+    if (!snapshot || !snapshot.shield) return;
+    var count = document.getElementById("shield-count");
+    var note = document.getElementById("shield-note");
+    var stats = snapshot.shield.stats || {};
+    var n = stats.total_blocked || 0;
+    count.textContent = snapshot.shield.enabled === false ? "off" : String(n);
+    note.textContent = snapshot.shield.enabled === false
+      ? "trackers are loading — turn Shield on"
+      : (n > 0 ? "trackers blocked before they could load" : "blocking trackers before they load");
+  }
+  function sync() {
+    window.__PRISM__.invoke("state.sync", {}).then(function (snapshot) {
+      renderShield(snapshot);
+      selectEngine(defaultEngineOf(snapshot && snapshot.search));
+    }).catch(function () {});
+  }
+  sync();
+  setInterval(sync, 20000);
+
+  // ---- speed dial --------------------------------------------------------
   var SITES = [
     { name: "DuckDuckGo", url: "https://duckduckgo.com", glyph: "D", color: "#de5833" },
     { name: "Wikipedia", url: "https://wikipedia.org", glyph: "W", color: "#54595d" },
     { name: "GitHub", url: "https://github.com", glyph: "G", color: "#24292f" },
-    { name: "Startpage", url: "https://startpage.com", glyph: "S", color: "#6272e2" },
+    { name: "YouTube", url: "https://youtube.com", glyph: "Y", color: "#ff0000" },
     { name: "Brave Search", url: "https://search.brave.com", glyph: "B", color: "#fb542b" },
   ];
   var dial = document.getElementById("dial");
   SITES.forEach(function (site) {
     var button = document.createElement("button");
     button.innerHTML = '<span class="glyph" style="background:' + site.color + '">' +
-      site.glyph + "</span><span class="name">" + site.name + "</span>";
+      site.glyph + "</span><span class=\"name\">" + site.name + "</span>";
     button.title = site.url;
     button.addEventListener("click", function () {
       window.__PRISM__.invoke("nav.url", { url: site.url });
     });
     dial.appendChild(button);
   });
-  document.getElementById("search").addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && this.value.trim()) {
-      window.__PRISM__.invoke("nav.url", { url: this.value.trim() });
-    }
-  });
-  // Live shield note — real counts in the app, sample text in the preview.
-  window.__PRISM__.invoke("state.sync", {}).then(function (snapshot) {
-    if (!snapshot || !snapshot.shield) return;
-    var n = snapshot.shield.stats && snapshot.shield.stats.total_blocked;
-    var note = document.getElementById("shield-note");
-    if (snapshot.shield.enabled === false) {
-      note.textContent = "Prism Shield is off — trackers are loading. Turn it on in Shield.";
-      note.className = "warn";
-      return;
-    }
-    note.textContent = n > 0
-      ? "Shield has blocked " + n + " trackers so far — before they ever loaded."
-      : "Shield is blocking trackers before they load.";
-  }).catch(function () {});
 })();
 </script>
 </body>
