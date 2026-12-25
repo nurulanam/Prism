@@ -108,12 +108,16 @@ jobs:
       - name: Build prism.exe
         run: cargo build --release -p prism-host
       - name: Package the experimental zip
-        shell: bash
+        shell: pwsh
         run: |
-          VERSION=$(awk '/^\[workspace\.package\]/{f=1;next} /^\[/{f=0} f&&/^version *= */{gsub(/"/,"",$3); print $3; exit}' Cargo.toml)
-          echo "Prism version: $VERSION"
-          cp target/release/prism.exe "prism_${VERSION}_windows_x64.exe"
-          tar -a -c -f "prism_${VERSION}_windows_x64_experimental.zip" "prism_${VERSION}_windows_x64.exe"
+          $version = $null
+          foreach ($line in Get-Content Cargo.toml) {
+            if ($line -match '^\s*version\s*=\s*"([^"]+)"') { $version = $Matches[1]; break }
+          }
+          if (-not $version) { throw "version not found in Cargo.toml" }
+          Write-Host "Prism version: $version"
+          Copy-Item target/release/prism.exe "prism_${version}_windows_x64.exe"
+          Compress-Archive -Path "prism_${version}_windows_x64.exe" -DestinationPath "prism_${version}_windows_x64_experimental.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: prism-windows-exe

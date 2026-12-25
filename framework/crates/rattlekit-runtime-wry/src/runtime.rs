@@ -1426,6 +1426,10 @@ fn relayout_windows(state: &MainState) {
     }
 }
 
+/// Linux: the GtkBox packs every webview, so there is nothing to relayout.
+#[cfg(target_os = "linux")]
+fn relayout_windows(_state: &MainState) {}
+
 /// Loads `url` in a webview, keeping its session history.
 fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), RuntimeError> {
     // Prism 0004: WebView2 has no custom schemes; wry registers each custom
@@ -1649,6 +1653,7 @@ fn create_webview(
         label,
         window: tao_window,
         webviews,
+        ..
     } = state
         .windows
         .get_mut(&window)

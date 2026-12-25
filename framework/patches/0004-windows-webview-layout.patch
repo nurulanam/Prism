@@ -19,7 +19,6 @@ canonical `prism://localhost` URLs true across the runtime boundary:
   (wry rewrites only the initial build-time URL); webview_url translates
   back, so the app's origin checks and page-bridge URLs stay canonical.
   Dev-server and real remote URLs never match the rewrite rules.
-
 --- a/crates/rattlekit-runtime-wry/src/runtime.rs
 +++ b/crates/rattlekit-runtime-wry/src/runtime.rs
 @@ -253,6 +253,11 @@
@@ -67,7 +66,7 @@ canonical `prism://localhost` URLs true across the runtime boundary:
          },
      );
      Ok(())
-@@ -1378,8 +1393,47 @@
+@@ -1378,8 +1393,51 @@
          .map_err(|error| RuntimeError::Webview(error.to_string()))
  }
  
@@ -104,6 +103,10 @@ canonical `prism://localhost` URLs true across the runtime boundary:
 +    }
 +}
 +
++/// Linux: the GtkBox packs every webview, so there is nothing to relayout.
++#[cfg(target_os = "linux")]
++fn relayout_windows(_state: &MainState) {}
++
  /// Loads `url` in a webview, keeping its session history.
  fn navigate_webview(webview: u32, url: &str, state: &MainState) -> Result<(), RuntimeError> {
 +    // Prism 0004: WebView2 has no custom schemes; wry registers each custom
@@ -115,7 +118,7 @@ canonical `prism://localhost` URLs true across the runtime boundary:
      wry_webview(webview, state)?
          .load_url(url)
          .map_err(|error| RuntimeError::Webview(error.to_string()))
-@@ -1389,9 +1443,70 @@
+@@ -1389,9 +1447,70 @@
  fn webview_url(webview: u32, state: &MainState) -> Result<String, RuntimeError> {
      wry_webview(webview, state)?
          .url()
@@ -186,7 +189,7 @@ canonical `prism://localhost` URLs true across the runtime boundary:
  /// Closes a webview: drops the wry handle (which detaches the widget) and
  /// removes it from its container.
  #[cfg(target_os = "linux")]
-@@ -1503,16 +1618,25 @@
+@@ -1503,16 +1622,25 @@
      Ok(())
  }
  
@@ -219,7 +222,15 @@ canonical `prism://localhost` URLs true across the runtime boundary:
  }
  
  fn create_webview(
-@@ -1593,6 +1717,21 @@
+@@ -1525,6 +1653,7 @@
+         label,
+         window: tao_window,
+         webviews,
++        ..
+     } = state
+         .windows
+         .get_mut(&window)
+@@ -1593,6 +1722,21 @@
          visible,
      )?;
      webviews.push((id, webview));
