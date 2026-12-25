@@ -172,9 +172,11 @@ jobs:
               --title "Prism $VERSION — Phase 0" \
               --notes-file packaging/deb/RELEASE_NOTES.md
           fi
-          ZIP=$(ls prism-*_windows_x64_experimental.zip 2>/dev/null | head -1) || true
-          if [ -n "$ZIP" ]; then
-            gh release upload "$TAG" "$DEB" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release upload "$TAG" "$DEB" --repo "$GITHUB_REPOSITORY" --clobber
+          ZIP=$(ls prism_*_windows_x64_experimental.zip 2>/dev/null | head -1)
+          if [ -z "$ZIP" ] || [ ! -f "$ZIP" ]; then
+            echo "::error::windows zip missing from the workspace — upload aborted. Files present:"
+            ls -la
+            exit 1
           fi
+          echo "Uploading $DEB and $ZIP to $TAG"
+          gh release upload "$TAG" "$DEB" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
