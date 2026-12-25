@@ -126,8 +126,10 @@ jobs:
           }
           if (-not $version) { throw "version not found in Cargo.toml" }
           Write-Host "Prism version: $version"
-          Copy-Item target/release/prism.exe "prism_${version}_windows_x64.exe"
+          # The crate is prism-host, so the binary is prism-host.exe.
+          Copy-Item target/release/prism-host.exe "prism_${version}_windows_x64.exe"
           Compress-Archive -Path "prism_${version}_windows_x64.exe" -DestinationPath "prism_${version}_windows_x64_experimental.zip" -Force
+          Get-ChildItem *.zip, *.exe | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
         with:
           name: prism-windows-exe
