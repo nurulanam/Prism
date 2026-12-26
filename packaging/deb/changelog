@@ -1,3 +1,17 @@
+prism-browser (0.1.8) unstable; urgency=high
+
+  * Fix a death-with-no-evidence class: on a Windows GUI binary the stderr
+    handle can be invalid and eprintln! panics on a failed write — the
+    panic hook itself then died re-entering the logger, leaving prism.log
+    empty and the process gone. diag() now writes the log file FIRST and
+    treats stderr as best-effort (never panics), and the panic hook wraps
+    its trace in findable banners with a clean-exit line distinguishing a
+    normal loop end from a panic.
+  * browser.init logs its completion, so the log reads as a lifecycle:
+    starting -> state ready -> browser.init ok -> tab loads -> exit.
+
+ -- Prism Authors <prism@prismbrowser.org>  Thu, 25 Dec 2026 00:00:00 +0000
+
 prism-browser (0.1.7) unstable; urgency=medium
 
   * Windows: release builds are GUI-subsystem binaries — no terminal window

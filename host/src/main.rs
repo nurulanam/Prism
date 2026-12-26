@@ -45,7 +45,8 @@ fn main() -> rattlekit::Result<()> {
 
     // Every panic is recorded before the process dies (the workspace builds
     // with panic=abort): the "opens and vanishes" class of bug must leave a
-    // trace, because the console is gone exactly when it is needed.
+    // trace, because the console is gone exactly when it is needed. The
+    // banner makes the trace findable in a long log.
     std::panic::set_hook(Box::new(|info| {
         let thread = std::thread::current();
         let name = thread.name().unwrap_or("<unnamed>").to_string();
@@ -59,11 +60,13 @@ fn main() -> rattlekit::Result<()> {
             .location()
             .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
             .unwrap_or_else(|| "<unknown>".into());
-        state::diag(&format!("PANIC in thread {name} at {at}: {what}"));
+        state::diag("==================== PANIC ====================");
+        state::diag(&format!("thread {name} at {at}: {what}"));
         state::diag(&format!(
             "backtrace:\n{}",
             std::backtrace::Backtrace::force_capture()
         ));
+        state::diag("===============================================");
     }));
 
     state::diag(&format!(
@@ -93,9 +96,12 @@ fn main() -> rattlekit::Result<()> {
         })
         .run(generate_context!());
     // A GUI-subsystem process has no stderr: a startup failure (a missing
-    // WebView2 runtime, for example) must be in the log, not nowhere.
-    if let Err(error) = &result {
-        state::diag(&format!("runtime exited with an error: {error}"));
+    // WebView2 runtime, for example) must be in the log, not nowhere. A
+    // clean-exit line distinguishes a normal loop end from a panic (which
+    // leaves the PANIC banner and no clean-exit line).
+    match &result {
+        Ok(()) => state::diag("runtime exited cleanly"),
+        Err(error) => state::diag(&format!("runtime exited with an error: {error}")),
     }
     result
 }

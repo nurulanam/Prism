@@ -52,21 +52,23 @@ fn profile_dir() -> PathBuf {
     }
 }
 
-/// One diagnostic channel, two sinks: stderr (visible from a terminal on
-/// Linux, lost on a Windows GUI binary) and `prism.log` in the profile dir
-/// (always readable afterwards). Windows release builds have no console, so
-/// the file is the only witness when something dies or misbehaves.
+/// One diagnostic channel, two sinks: `prism.log` in the profile dir first
+/// (always readable afterwards), then stderr best-effort. On a Windows GUI
+/// binary stderr can be an invalid handle and `eprintln!` PANICS on a failed
+/// write — which once killed the process *and* stopped the panic hook from
+/// leaving a trace. Here nothing may panic: the file write is first, the
+/// stderr write is best-effort with the error discarded.
 pub fn diag(message: &str) {
-    eprintln!("[prism] {message}");
+    use std::io::Write;
     let path = profile_dir().join("prism.log");
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
-        use std::io::Write;
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let _ = writeln!(file, "[{stamp}] [prism] {message}");
     }
+    let _ = writeln!(std::io::stderr(), "[prism] {message}");
 }
 
 /// Mutable lock runtime pieces.
