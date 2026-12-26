@@ -299,6 +299,7 @@ fn browser_init(state: &Arc<PrismState>, handle: &AppHandle) -> Result<(), Strin
         }
     }
     state::emit_tabs();
+    state::diag("browser.init ok");
     Ok(())
 }
 
